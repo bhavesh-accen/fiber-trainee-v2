@@ -1,13 +1,15 @@
-# Fiber Academy · Trainee prototype
+# Trainee prototype · Holiday + Graduated states
 
-Open `index.html` in Chrome or Edge — no server needed.
+Copy these files into the trainee prototype folder (replace `index.html`; keep app.js, data.js, curriculum.js, styles.css as they are).
 
-## Sharing review comments (no hosting)
-Comments are saved in your browser. To share them:
+| Route | Screen |
+|---|---|
+| `#/holiday` | Dashboard on a holiday (Thanksgiving, Thu Nov 26 2026) |
+| `#/graduated` | Graduated dashboard: celebration, metrics, charts, badges (view-only) |
+| `#/graduated/record` | View-only learning record, rides and coaching notes + CSV |
+| `#/graduated/certificate` | Certificate preview + PDF download |
 
-1. **Comments** (bottom bar) → **Download comments** → a file like `fiber-feedback_client-a_2026-11-13.json` is saved.
-2. Send the file to the next reviewer (Teams / email).
-3. They open the prototype → **Comments** → **Import comments** (or drag the file onto the panel). You can pick several files at once.
+Both scenarios also appear as cards on the Flow map. API changes: see `API_CHANGES.md`.
+Graduated numbers are demo values (the prototype only simulates Week 2).
 
-Imports **merge**: new comments are added, edited/resolved ones keep the newest version, duplicates are ignored — importing the same file twice is safe.
-**CSV (Excel)** exports a readable list; **Clear all** removes comments from this browser only (download first).
+Visuals in `img/` were generated with Microsoft Copilot.

@@ -477,3 +477,16 @@ body.dark .ico.av,body.dark .av0,body.dark .me .a,body.dark .redir .gfg{filter:i
 .fbimp{display:flex;gap:6px;align-items:flex-start;margin-top:8px;font-size:12px;font-weight:700;color:#218015}.fbimp svg{width:14px;height:14px;flex:none;margin-top:1px}
 .fbpanel.drop{outline:3px dashed #f5b301;outline-offset:-8px}
 body:has(#fbpanel) .toasts{right:400px}@media (max-width:900px){body:has(#fbpanel) .toasts{right:20px;bottom:auto;top:20px}}
+/* ===== v14 · client feedback (Dec 2026) ===== */
+.notice.a{background:#FFF7E6;color:#7a4b00;border:1px solid #F3DDB0}
+.vchk{display:grid;gap:6px;margin-bottom:12px}
+.vrow{display:flex;align-items:center;gap:8px;font-size:13px;color:#7a4b00;background:#FFF7E6;border:1px solid #F3DDB0;border-radius:10px;padding:8px 10px}
+.vrow.ok{color:#1d6b2e;background:#EEF8EE;border-color:#cfe8cf}
+.ackbox{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.45;padding:10px 12px;border:1px solid #e4e9f0;border-radius:10px;margin-top:8px;cursor:pointer;color:var(--navy)}
+.ackbox input{margin-top:3px;width:16px;height:16px;flex:none;accent-color:#0568ae}
+.attest{display:inline-flex;align-items:center;gap:3px;color:#1d6b2e;font-weight:600}
+.mailtag{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;font-weight:600;color:#0568ae;background:#EAF4FB;border:1px solid #CFE6F5;border-radius:999px;padding:3px 10px}
+body.dark .vrow,body.dark .notice.a{background:#3a2f17;color:#f3d79a;border-color:#5a4a26}
+body.dark .vrow.ok{background:#1d3324;color:#bfe6c6;border-color:#2f5238}
+body.dark .ackbox{border-color:#2b3a4d;color:#dfe8f3}
+body.dark .mailtag{background:#14324d;color:#9fd0f5;border-color:#1f4a6e}
