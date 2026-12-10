@@ -9,8 +9,8 @@ const WEEK_INFO = {
   2: { theme: "Safety first", focus: "Build the safety habits every technician relies on.",
        desc: "Learn the safety rules every technician follows — voltage testing, PPE, hazards, driving and first aid — then practise them with your instructor.",
        take: ["Test for voltage before touching any plant", "Spot environmental, asbestos and confined-space hazards", "Drive defensively and give first aid / CPR"] },
-  3: { theme: "Out in the field", focus: "See real jobs with your mentor and pass your first checkpoint.",
-       desc: "Ride along with your field mentor on real jobs and see how a technician's day runs. Your Safety Competency Check is on Day 4.",
+  3: { theme: "Out in the field", focus: "Five field visits with your mentor, and your first checkpoint.",
+       desc: "Spend five field visits with your field mentor on real jobs and see how a technician's day runs. Your Safety Competency Check is on Day 4.",
        take: ["See how jobs are briefed, set up and closed", "Apply your safety steps on live work", "Pass the Safety Competency Check"] },
   4: { theme: "Building the connection", focus: "Learn how fiber reaches the home and install it hands-on.",
        desc: "Expert Path Install, part 1: how fiber reaches the home, working at the PFP and serving terminal, and installing at the premises.",
@@ -19,17 +19,17 @@ const WEEK_INFO = {
        desc: "Expert Path Install, part 2: close out the job and run the full install process end to end in the lab.",
        take: ["Close out a fiber job correctly", "Follow the Expert Path install process", "Complete a full install in the lab"] },
   6: { theme: "Your own truck", focus: "Get your truck and start leading parts of real installs.",
-       desc: "Pick up your vehicle, tools and supplies, then start leading parts of real installs with your mentor. Feedback and ride review on Day 4.",
-       take: ["Run the daily truck and tool check", "Lead parts of real installs", "Get your first ride review"] },
+       desc: "Pick up your vehicle, tools and supplies, then start leading parts of real installs with your mentor. L1 feedback on Day 4.",
+       take: ["Run the daily truck and tool check", "Lead parts of real installs", "Share your L1 feedback"] },
   7: { theme: "Fix it right", focus: "Learn repairs, then show it all in the Capstone.",
        desc: "Refresh your ladder skills, learn the Expert Path repair process, then show what you know in the two-day Capstone.",
        take: ["Follow the Expert Path repair process", "Repair a fiber drop with the repair kit", "Pass the Capstone (written + practical)"] },
   8: { theme: "Leading the job", focus: "Lead installs while your mentor coaches.",
-       desc: "You lead each install while your mentor watches and coaches. Feedback and ride review on Day 4.",
+       desc: "You lead each install while your mentor watches and coaches. L1 feedback on Day 4.",
        take: ["Lead full installs", "Handle the customer conversation yourself", "Build speed and confidence"] },
   9: { theme: "Ready to go", focus: "Work on your own, then graduate.",
-       desc: "Run jobs on your own with your mentor nearby. Final ride review on Day 4, then graduation.",
-       take: ["Work jobs independently", "Pass your final ride review", "Graduate and certify"] }
+       desc: "Run jobs on your own with your mentor nearby. Final L1 feedback on Day 4, then graduation.",
+       take: ["Work jobs independently", "Share your final L1 feedback", "Graduate and certify"] }
 };
 /* ---------- days: [title, description, takeaways[]] ---------- */
 const DAY_INFO = {
@@ -43,11 +43,11 @@ const DAY_INFO = {
       ["Field safety & emergencies", "Self-study on field expectations, emergencies, outdoor hazards and RF safety.", ["Know what's expected of a field tech", "Respond to emergencies, fire and severe weather", "Stay safe around RF and lead"]],
       ["Defensive driving + conduct", "A full classroom day on defensive driving, plus AT&T conduct, privacy and ethics courses.", ["Drive your company vehicle defensively", "Protect customer data (CPNI) and privacy", "Know the Code of Business Conduct"]],
       ["First aid & hazard communication", "First Aid / CPR / AED in the classroom, then chemical safety and yard safety.", ["Give first aid, CPR and use an AED", "Read chemical labels and safety data", "Work safely in warehouses and yards"]]],
-  3: [["Ride with your mentor", "Watch how real jobs are briefed, set up and closed.", ["How a job day flows", "Where safety steps happen on site"]],
-      ["Ride with your mentor", "Practise your safety steps on live jobs.", ["Do the voltage test on a real job", "Set up your work area"]],
-      ["Ride with your mentor", "Take on small tasks on site with your mentor's guidance.", ["Ladder setup and PPE checks on site", "Talk briefly with a customer"]],
-      ["Safety Competency Check", "A 25-question exam on Weeks 1–2, taken in the portal and marked by your instructor.", ["Prove your safety knowledge (80% to pass)"]],
-      ["Ride with your mentor", "Back on the road to finish the week.", ["Know what to focus on next week"]]],
+  3: [["Field visit 1", "Watch how real jobs are briefed, set up and closed.", ["How a job day flows", "Where safety steps happen on site"]],
+      ["Field visit 2", "Practise your safety steps on live jobs.", ["Do the voltage test on a real job", "Set up your work area"]],
+      ["Field visit 3", "Take on small tasks on site with your mentor's guidance.", ["Ladder setup and PPE checks on site", "Talk briefly with a customer"]],
+      ["Field visit 4 · Safety Competency Check", "Out with your mentor, plus a 25-question exam on Weeks 1–2 in the portal. One attempt only.", ["Prove your safety knowledge (80% to pass)", "Keep applying your safety steps on site"]],
+      ["Field visit 5", "Back on the road to finish the week.", ["Know what to focus on next week"]]],
   4: [["Fiber fundamentals & the PFP", "Learn how fiber works, scope, clean and test connections, then work at the PFP in the lab.", ["Scope and clean a fiber connector", "Test for loss and read TRUE Fiber results", "Work safely at the PFP"]],
       ["Mechanical connections & serving terminal", "Make mechanical connections in the lab and learn aerial and buried serving terminals.", ["Make clean mechanical connections", "Work at aerial and buried terminals", "Record your time in Infor"]],
       ["Serving terminal lab + premises", "Hands-on at the serving terminal, then learn how to work at the customer's premises.", ["Complete work at the serving terminal", "Enter and work inside a customer's home"]],
@@ -59,10 +59,10 @@ const DAY_INFO = {
       ["Install practice", "Further install practice. Detailed content to be confirmed by the training team.", ["Build speed on full installs"]],
       ["Install review", "Week 4–5 review. Detailed content to be confirmed by the training team.", ["Close any gaps before the field"]]],
   6: [["Truck, tools & supplies", "Pick up your vehicle and kit and learn the daily truck check.", ["Run the daily truck check", "Know your tool and supply kit"]],
-      ["Ride with your mentor", "Start leading parts of real installs.", ["Lead the job briefing", "Do parts of the install yourself"]],
-      ["Ride with your mentor", "Lead more of each job while your mentor watches.", ["Lead more of the install", "Ask for feedback after every job"]],
-      ["Feedback + ride review", "Give quick feedback on your training; your instructor scores your rides.", ["Share what's working and what isn't", "Get your first ride score"]],
-      ["Ride with your mentor", "Back on the road to finish the week.", ["Restock and prepare for next week"]]],
+      ["Dispatch with your mentor", "Start leading parts of real installs.", ["Lead the job briefing", "Do parts of the install yourself"]],
+      ["Dispatch with your mentor", "Lead more of each job while your mentor watches.", ["Lead more of the install", "Ask for feedback after every job"]],
+      ["L1 feedback", "Give quick feedback on your training so far.", ["Share what's working and what isn't"]],
+      ["Dispatch with your mentor", "Back on the road to finish the week.", ["Restock and prepare for next week"]]],
   7: [["Ladders refresher lab", "A hands-on refresher on ladder work before repair training.", ["Refresh safe ladder setup and climbing"]],
       ["Repair process", "Technician resources, the Expert Path repair process and the fiber drop repair kit.", ["Use technician resources and programs", "Follow the Expert Path repair process", "Use the fiber drop repair kit"]],
       ["Repair lab", "Hands-on Expert Path repair in the lab.", ["Find and fix faults hands-on"]],
@@ -71,13 +71,13 @@ const DAY_INFO = {
   8: [["Lead installs", "You lead the job; your mentor watches and coaches.", ["Lead a full install"]],
       ["Lead installs", "Keep leading jobs and build speed.", ["Build speed and consistency"]],
       ["Lead installs", "Handle the customer conversation yourself.", ["Own the customer conversation"]],
-      ["Feedback + ride review", "Quick feedback from you; your instructor scores your rides.", ["Get your second ride score"]],
+      ["L1 feedback", "Quick feedback on how your dispatch days are going.", ["Share what would help you most"]],
       ["Lead installs", "Back on the road to finish the week.", ["Prepare to work on your own"]]],
   9: [["Work on your own", "Run jobs yourself with your mentor nearby.", ["Work independently"]],
       ["Work on your own", "Keep building confidence on real jobs.", ["Keep job notes complete"]],
       ["Work on your own", "Your last full day of solo jobs.", ["Handle the day without help"]],
-      ["Final feedback + ride review", "Your last ride review before you certify.", ["Pass your final ride review"]],
-      ["Graduation", "A final ride in the morning, then graduation with your cohort.", ["Certify as a fiber technician"]]]
+      ["Final L1 feedback", "Your last feedback before you certify.", ["Share your view of the whole program"]],
+      ["Graduation", "A final dispatch in the morning, then graduation with your cohort.", ["Certify as a fiber technician"]]]
 };
 /* ---------- lessons by day → module ----------
    [title, code, minutes (SW; null = N/A for SW), type]  type: el self-study · lab instructor-led · act activity  */
@@ -166,14 +166,14 @@ const MODULE_DESC = (w, d, b) => (MODULE_INFO[`${w}-${d}-${b}`] || {}).desc || "
 const COURSES = [
   { id: "c1", week: 1, title: "Orientation & Ladders and Poles", kind: "train", days: [1, 2, 3, 4, 5] },
   { id: "c2", week: 2, title: "Safety Fundamentals", kind: "train", days: [1, 2, 3, 4, 5] },
-  { id: "c3", week: 3, title: "Field Mentor Dispatch", kind: "field", days: [1, 2, 3, 5] },
+  { id: "c3", week: 3, title: "Field Visits", kind: "field", days: [1, 2, 3, 4, 5] },
   { id: "c4", week: 4, title: "Expert Path Fiber Installation · Part 1", kind: "train", days: [1, 2, 3, 4, 5] },
   { id: "c5", week: 5, title: "Expert Path Fiber Installation · Part 2", kind: "train", days: [1, 2, 3, 4, 5] },
   { id: "c6", week: 6, title: "Onboarding: Vehicle, Tools & Supplies", kind: "field", days: [1] },
-  { id: "c7", week: 6, title: "New Hire Dispatch & Field Mentor Ride", kind: "field", days: [2, 3, 5] },
+  { id: "c7", week: 6, title: "New Hire Dispatch with Field Mentor", kind: "field", days: [2, 3, 5] },
   { id: "c8", week: 7, title: "Expert Path Fiber Repair", kind: "train", days: [1, 2, 3] },
-  { id: "c9", week: 8, title: "New Hire Dispatch & Field Mentor Ride", kind: "field", days: [1, 2, 3, 5] },
-  { id: "c10", week: 9, title: "New Hire Dispatch & Field Mentor Ride", kind: "field", days: [1, 2, 3, 5] }
+  { id: "c9", week: 8, title: "New Hire Dispatch with Field Mentor", kind: "field", days: [1, 2, 3, 5] },
+  { id: "c10", week: 9, title: "New Hire Dispatch with Field Mentor", kind: "field", days: [1, 2, 3, 5] }
 ];
 /* ---------- course descriptions + takeaways ---------- */
 const COURSE_INFO = {
@@ -181,7 +181,7 @@ const COURSE_INFO = {
         format: "Instructor-led · pole yard", take: ["Understand the program, your team and the portal", "Set up and climb a ladder using the 4-to-1 rule", "Climb a pole with harness and gaffs and pass the climb practical"] },
   c2: { desc: "Online safety courses combined with instructor-led labs: voltage detection, PPE, workplace and environmental hazards, conduct, defensive driving and first aid.",
         format: "Self-study + labs + classroom", take: ["Test for voltage and use insulating gloves and blankets", "Recognise asbestos, confined-space and outdoor hazards", "Drive defensively and give First Aid / CPR / AED"] },
-  c3: { desc: "Four days on real jobs with your field mentor, seeing how a technician's day runs from briefing to close-out and applying your safety steps on site.",
+  c3: { desc: "Five field visits on real jobs with your field mentor, seeing how a technician's day runs from briefing to close-out and applying your safety steps on site.",
         format: "Field · with your mentor", take: ["Follow a real job from briefing to close-out", "Apply safety steps on live work", "Know what to practise before install training"] },
   c4: { desc: "Part 1 of the Expert Path: fiber fundamentals, working at the PFP and serving terminal, installing at the premises, and turning up AT&T Internet and Phone.",
         format: "Self-study + install lab", take: ["Scope, clean and test fiber connections", "Work at the PFP, serving terminal and premises", "Test, turn up and explain the service to the customer"] },

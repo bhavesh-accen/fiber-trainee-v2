@@ -62,7 +62,7 @@
 <div class="tr">${chip}<span class="ib" title="${mode === "hol" ? "Reminders are paused for the holiday" : "No new notifications"}">${ic("bell")}</span><span class="av0">DJ</span></div></div>
 <div class="sc" id="sc"><div class="wrap sx-wrap" id="wrap" data-sx-view="${mode}">${body}</div></div></div></div>
 <div class="pbar"><span class="tag">PROTOTYPE</span><span>Scenario: <b>${mode === "grad" ? "Graduated trainee" : "Holiday (Thanksgiving)"}</b> · Today: <b>${today}</b></span><span style="margin-left:auto"></span>
-<span class="pb-btn" data-act="go" data-to="#/${mode === "grad" ? "holiday" : "graduated"}">${ic(mode === "grad" ? "sun" : "award")}${mode === "grad" ? "Holiday scenario" : "Graduated scenario"}</span><span class="pb-btn" data-act="go" data-to="#/dashboard">${ic("home")}Normal day</span><span class="pb-btn nx" data-act="go" data-to="#/flow">${ic("map")}Flow map</span></div>`;
+${mode === "grad" && !CONFIG.showHolidays ? "" : `<span class="pb-btn" data-act="go" data-to="#/${mode === "grad" ? "holiday" : "graduated"}">${ic(mode === "grad" ? "sun" : "award")}${mode === "grad" ? "Holiday scenario" : "Graduated scenario"}</span>`}<span class="pb-btn" data-act="go" data-to="#/dashboard">${ic("home")}Normal day</span><span class="pb-btn nx" data-act="go" data-to="#/flow">${ic("map")}Flow map</span></div>`;
   }
 
   /* =================== HOLIDAY =================== */
@@ -75,7 +75,7 @@
     const [nt, ndesc, ntake] = DAY_INFO[NW][ND - 1];
     const done = lessonsUpTo(PW, PD).length, overall = Math.round(((PW - 1) * 5 + PD) / 45 * 100);
     const cps = CHECKPOINTS.filter(c => c.week < PW || (c.week === PW && c.day <= PD)).length;
-    const rides = [[3, 1], [3, 2], [3, 3], [3, 5]].filter(([w, d]) => w < PW || (w === PW && d <= PD)).length;
+    const rides = FIELD_VISITS.filter(([w, d]) => w < PW || (w === PW && d <= PD)).length;
     const nls = LESSONS.filter(l => l.week === NW && l.day === ND && l.status !== "na");
     const mods = [...new Set(nls.map(l => l.block))].map(b => { const ls = nls.filter(l => l.block === b); return { name: MODULE_NAMES(NW, ND, b), n: ls.length, min: ls.reduce((a, l) => a + l.min, 0), lab: ls.every(l => l.type === "lab") }; });
     const hm = m => m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? " " + (m % 60) + "m" : ""}` : `${m} min`;
@@ -93,7 +93,7 @@
   <div class="sx-back"><div class="sx-cd"><b>${away}</b><span>day${away === 1 ? "" : "s"} until<br>training resumes</span></div><div><div class="lbl" style="margin:0 0 2px">Back on</div><b class="sx-bk">${fl(next)}</b><div class="m small">${WD(NW, ND)} · ${esc(nt)}</div></div></div>
 </div></div>
 <div class="c">${ct("cal", "Your break at a glance", `${offDays} days off · weekends and holidays are skipped`)}<div class="brk">${tl.join("")}</div></div>
-<div class="kgrid">${kcard("mtn", "Program progress", overall + "%", `Week ${PW} of 9 · paused`, overall)}${kcard("book", "Lessons completed", `${done}<small> / ${TOTAL}</small>`, "None behind · nothing due", Math.round(done / TOTAL * 100))}${kcard("shield", "Checkpoints passed", `${cps}<small> / 5</small>`, "Next: Feedback + ride review · Week 6", cps * 20)}${kcard("ride", "Ride-alongs", `${rides}<small> / 15</small>`, "Next ride · Week 6", Math.round(rides / 15 * 100))}</div>
+<div class="kgrid">${kcard("mtn", "Program progress", overall + "%", `Week ${PW} of 9 · paused`, overall)}${kcard("book", "Lessons completed", `${done}<small> / ${TOTAL}</small>`, "None behind · nothing due", Math.round(done / TOTAL * 100))}${kcard("shield", "Checkpoints done", `${cps}<small> / 5</small>`, "Next: L1 feedback · Week 6", cps * 20)}${kcard("ride", "Field visits", `${rides}<small> / 5</small>`, "Week 3 complete · dispatch from Week 6", Math.round(rides / 5 * 100))}</div>
 <div class="g sx-g2">
   <div class="c sx-next">${ct("next", "When you're back", pill("b", fd(next)))}
     <div class="eyebrow">${WD(NW, ND)} · ${WEEKS[NW - 1].title}</div><div class="h2" style="margin-top:4px">${esc(nt)}</div><p class="sub">${esc(ndesc)}</p>
@@ -116,12 +116,11 @@
     att: { P: 40, L: 2, A: 1, E: 2 },
     attWeeks: [[5, 0, 0, 0], [4, 1, 0, 0], [5, 0, 0, 0], [3, 0, 1, 1], [5, 0, 0, 0], [4, 1, 0, 0], [5, 0, 0, 0], [4, 0, 0, 1], [5, 0, 0, 0]],
     late: 6,
-    rideHours: [6.5, 7, 7.5, 7, 7.5, 7.5, 7, 7.5, 8, 7.5, 7, 8, 8, 7.5, 8],
-    rideJobs: [2, 2, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 4, 4, 4],
-    crit: { 6: [4, 4, 4, 3, 4, 5, 5, 4], 8: [4, 4, 4, 4, 4, 5, 5, 4], 9: [5, 5, 4, 4, 5, 5, 5, 4] },
+    /* field days attended: 5 field visits (Week 3) + 11 dispatch days (Weeks 6, 8, 9) — attendance only, no mentor scores */
+    rideHours: [6.5, 7, 7.5, 7, 7.5, 7.5, 7, 7.5, 8, 7.5, 7, 8, 8, 7.5, 8, 7.5],
+    rideJobs: [2, 2, 3, 3, 3, 3, 3, 4, 4, 3, 4, 4, 4, 4, 4, 4],
     scc: 92, capW: 88, capP: 3.4,
     notes: [["tn", "Dane was one of the most consistent people in the lab — careful, prepared and always helping others. Your testing and documentation are already at field standard.", "Final note · Week 9"],
-      ["rc", "Big jump between Week 6 and Week 9. You now lead the job from greeting to clean-up; keep building speed on ONT activation and you'll be one of our strongest techs.", "Mentor sign-off · Jan 8"],
       ["pr", "Congratulations on graduating. Your instructor and mentor feedback has been shared with me, and I'm looking forward to having you on the team.", "Manager · Jan 8"]]
   };
   const gradDate = () => PLAN[44];
@@ -151,16 +150,6 @@
       s += `<text x="${p[0].toFixed(1)}" y="${(p[1] - (lines.length - 1) * 6 + 4).toFixed(1)}" text-anchor="${anc}" class="sx-rl">${lines.map((t, j) => `<tspan x="${p[0].toFixed(1)}" dy="${j ? 12 : 0}">${esc(t)}</tspan>`).join("")}</text>`; });
     return `<svg viewBox="0 0 ${W} ${H}" class="sx-svg sx-radar">${s}</svg>`;
   }
-  function rideTrend() {
-    const pts = [["Week 6", avg(G.crit[6])], ["Week 8", avg(G.crit[8])], ["Week 9", avg(G.crit[9])]];
-    const W = 420, H = 210, L = 30, R = 24, T = 30, B = 26, n = pts.length, x = i => L + i * (W - L - R) / (n - 1), y = v => T + (1 - (v - 1) / 4) * (H - T - B);
-    let s = ""; [1, 2, 3, 4, 5].forEach(v => s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="sx-grid"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" class="sx-ax">${v}</text>`);
-    s += `<line x1="${L}" x2="${W - R}" y1="${y(3)}" y2="${y(3)}" class="sx-ref"/><text x="${W - R}" y="${y(3) + 15}" text-anchor="end" class="sx-reft">Pass 3.0</text>`;
-    const pp = pts.map((p, i) => [x(i), y(p[1])]);
-    s += `<path d="M${pp.map(p => p.join(",")).join(" L")} L${pp[n - 1][0]},${y(1)} L${pp[0][0]},${y(1)} Z" fill="url(#sxa)"/><path class="sx-draw" d="M${pp.map(p => p.join(",")).join(" L")}" fill="none" stroke="#0568ae" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/>`;
-    pts.forEach((p, i) => s += `<circle cx="${pp[i][0]}" cy="${pp[i][1]}" r="6" fill="#fff" stroke="#0568ae" stroke-width="3"><title>${p[0]}: ${f1(p[1])} / 5</title></circle><text x="${pp[i][0]}" y="${pp[i][1] - 13}" text-anchor="middle" class="sx-val">${f1(p[1])}</text><text x="${pp[i][0]}" y="${H - 6}" text-anchor="middle" class="sx-ax">${p[0]}</text>`);
-    return `<svg viewBox="0 0 ${W} ${H}" class="sx-svg"><defs><linearGradient id="sxa" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#00A8E0" stop-opacity=".3"/><stop offset="1" stop-color="#00A8E0" stop-opacity="0"/></linearGradient></defs>${s}</svg>`;
-  }
   function attWeeksChart() {
     const W = 560, H = 262, L = 26, B = 26, T = 14, bw = (W - L - 6) / 9, y = v => T + (1 - v / 5) * (H - T - B), cols = ["#2ca01c", "#e39b2d", "#d64545", "#9aa7b8"], names = ["Present", "Late", "Absent", "Excused"];
     let s = ""; [0, 1, 2, 3, 4, 5].forEach(v => s += `<line x1="${L}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" class="sx-grid"/>${v % 5 === 0 ? `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="sx-ax">${v}</text>` : ""}`);
@@ -187,33 +176,33 @@
     const gd = gradDate(), start = PLAN[0];
     const learnMin = sum(REQ.map(l => l.min)), labMin = sum(REQ.filter(l => l.type === "lab").map(l => l.min)), selfMin = sum(REQ.filter(l => l.type === "el" || l.type === "doc").map(l => l.min)), pracMin = sum(REQ.filter(l => !["lab", "el", "doc"].includes(l.type)).map(l => l.min));
     const fieldH = sum(G.rideHours), jobs = sum(G.rideJobs), onTime = Math.round((TOTAL - G.late) / TOTAL * 100);
-    const r6 = avg(G.crit[6]), r9 = avg(G.crit[9]);
+    const FD = [...FIELD_VISITS, ...DISPATCH_DAYS], nFV = FIELD_VISITS.length, nDD = DISPATCH_DAYS.length;
     const hrs = m => Math.round(m / 60);
-    const timeSegs = [{ l: "Instructor-led labs", v: hrs(labMin), c: "#0568ae", t: hrs(labMin) + " h" }, { l: "Field rides with mentor", v: Math.round(fieldH), c: "#00A8E0", t: Math.round(fieldH) + " h" }, { l: "Self-study & practice", v: hrs(selfMin + pracMin), c: "#7c5cc4", t: hrs(selfMin + pracMin) + " h" }];
+    const timeSegs = [{ l: "Instructor-led labs", v: hrs(labMin), c: "#0568ae", t: hrs(labMin) + " h" }, { l: "Field days with mentor", v: Math.round(fieldH), c: "#00A8E0", t: Math.round(fieldH) + " h" }, { l: "Self-study & practice", v: hrs(selfMin + pracMin), c: "#7c5cc4", t: hrs(selfMin + pracMin) + " h" }];
     const totalH = sum(timeSegs.map(s => s.v));
     const highlights = [
       ["clock", "Hours of training", `${totalH}<small> h</small>`, "Labs, self-study and field", "b1", spark([12, 30, 52, 90, 128, 160, 190, 240, totalH], "#0568ae")],
-      ["ride", "Hours in the field", `${Math.round(fieldH)}<small> h</small>`, `${G.rideHours.length} rides · avg ${f1(fieldH / G.rideHours.length)} h`, "b2", spark(G.rideHours, "#00A8E0")],
-      ["wrench", "Mentor jobs", `${jobs}`, `${f1(jobs / G.rideJobs.length)} per ride, rising`, "b3", spark(G.rideJobs, "#7c5cc4")],
+      ["ride", "Hours in the field", `${Math.round(fieldH)}<small> h</small>`, `${FD.length} field days · avg ${f1(fieldH / FD.length)} h`, "b2", spark(G.rideHours, "#00A8E0")],
+      ["wrench", "Jobs in the field", `${jobs}`, `${f1(jobs / G.rideJobs.length)} per day, rising`, "b3", spark(G.rideJobs, "#7c5cc4")],
       ["clock", "Finished on time", `${onTime}<small>%</small>`, `${TOTAL - G.late} of ${TOTAL} lessons on their day`, "b4", `<div class="sx-hl-meter"><i style="width:${onTime}%"></i></div>`],
-      ["star", "Final ride review", `${f1(r9)}<small> / 5</small>`, `<span class="sx-up">${ic("up", 12)}+${f1(r9 - r6)}</span> since Week 6`, "b5", spark([r6, avg(G.crit[8]), r9], "#e6a100")],
+      ["ride", "Field visits attended", `${nFV}<small> / ${nFV}</small>`, `Week 3 · plus ${nDD} dispatch days`, "b5", `<div class="sx-hl-meter"><i style="width:100%"></i></div>`],
       ["shield", "Safety check", `${G.scc}<small>%</small>`, "Pass mark 80%", "b6", `<div class="sx-hl-meter g"><i style="width:${G.scc}%"></i><em style="left:80%"></em></div>`]
     ].map(([i, k, v, f, cls, viz]) => `<div class="sx-hl ${cls}"><div class="sx-hl-top"><span class="sx-hl-ic">${ic(i)}</span><span>${k}</span></div><div class="sx-hl-v">${v}</div><div class="sx-hl-f">${f}</div><div class="sx-hl-viz">${viz}</div></div>`).join("");
 
-    const MS = [[1, 1, "flag", "Program start", "Joined FF-DAL-2611"], [1, 5, "ladder", "Climb practical", "Passed in the pole yard"], [3, 1, "ride", "First field ride", "With Rob Castillo"], [3, 4, "shield", "Safety check", G.scc + "% · passed"], [5, 5, "bolt", "Install training", "Weeks 4–5 complete"], [6, 4, "star", "Ride review", f1(r6) + " / 5"], [7, 5, "award", "Capstone", G.capW + "% · passed"], [8, 4, "star", "Ride review", f1(avg(G.crit[8])) + " / 5"], [9, 5, "trophy", "Graduated", "Final review " + f1(r9) + " / 5"]];
+    const MS = [[1, 1, "flag", "Program start", "Joined FF-DAL-2611"], [1, 5, "ladder", "Climb practical", "Passed in the pole yard"], [3, 1, "ride", "First field visit", "With Rob Castillo"], [3, 4, "shield", "Safety check", G.scc + "% · passed"], [5, 5, "bolt", "Install training", "Weeks 4–5 complete"], [6, 2, "route", "First dispatch day", "With Rob Castillo"], [7, 5, "award", "Capstone", G.capW + "% · passed"], [8, 1, "star", "Leading installs", "Weeks 8–9"], [9, 5, "trophy", "Graduated", fs(PLAN[44])]];
     const track = `<div class="ms"><div class="ms-line"><i></i></div>${WEEKS.map((w, i) => `<span class="ms-wk" style="left:${(i * 5 + 2) / 44 * 100}%">W${w.n}</span>`).join("")}${MS.map(([w, d, i, t, s], k) => { const idx = (w - 1) * 5 + d - 1; return `<div class="ms-p ${k % 2 ? "dn" : "up"} ${i === "trophy" ? "fin" : ""} ${k === 0 ? "first" : k === MS.length - 1 ? "last" : ""}" style="left:${idx / 44 * 100}%"><span class="ms-dot">${ic(i === "flag" ? "mtn" : i, 14)}</span><div class="ms-t"><b>${t}</b><small>${s}</small><em>${fs(wday(w, d))}</em></div></div>`; }).join("")}</div>`;
 
     const BADGES = [["ladder", "Climbing at height", "Week 1", "#0568ae,#00A8E0"], ["shield", "Safety certified", "Week 3 · " + G.scc + "%", "#1f8a3b,#2ca01c"], ["bolt", "Fiber installation", "Weeks 4–5", "#7c5cc4,#a98ae6"], ["route", "Field dispatch", "Week 6", "#00879f,#00c2d6"], ["wrench", "Fiber repair", "Week 7 · Capstone", "#c2541d,#f08a3c"], ["trophy", "Leads installs solo", "Weeks 8–9", "#b98900,#ffc93c"]];
     const badges = BADGES.map(([i, t, s, g]) => `<div class="sx-bdg"><div class="sx-bdg-m" style="--g:linear-gradient(140deg,${g})">${ic(i, 26)}</div><b>${t}</b><small>${s}</small></div>`).join("");
 
-    const reqs = [["All lessons & labs", `${TOTAL} / ${TOTAL}`], ["Safety check ≥ 80%", G.scc + "%"], ["15 field rides", "15 / 15"], ["Ride reviews ≥ 3 / 5", "3 of 3"], ["Capstone passed", G.capW + "%"], ["Attendance ≥ target", attRate() + "%"], ["Mentor sign-off", fs(gd)]];
+    const reqs = [["All lessons & labs", `${TOTAL} / ${TOTAL}`], ["Safety check ≥ 80% · one attempt", G.scc + "%"], ["Field visits attended", `${nFV} / ${nFV}`], ["L1 feedback sent", "3 of 3"], ["Capstone passed", G.capW + "%"], ["Attendance ≥ target", attRate() + "%"]];
     const a = G.att, attSegs = [{ l: "Present", v: a.P, c: "#2ca01c" }, { l: "Late", v: a.L, c: "#e39b2d" }, { l: "Absent", v: a.A, c: "#d64545" }, { l: "Excused", v: a.E, c: "#9aa7b8" }];
 
     return `
 <div class="sx-hero grad" style="--img:url('img/graduation.jpg')"><div class="sx-confetti">${Array.from({ length: 18 }, (_, i) => `<i style="left:${48 + (i * 29) % 50}%;animation-delay:${(i % 6) * .35}s;background:${["#ffd77a", "#7fd3f7", "#ffffff", "#ffb45e"][i % 4]}"></i>`).join("")}</div><div class="sx-hero-in">
   <div class="tmeta"><span class="chipw sx-chip-grad">${ic("trophy")}Graduated · ${fd(gd)}</span><span class="chipw ghost">Class of Jan 2027 · FF-DAL-2611 · Dallas</span></div>
   <h2>Congratulations, Dane —<br>you're a certified Fiber Technician</h2>
-  <p>Nine weeks, ${totalH} hours of training and ${G.rideHours.length} field rides. You completed Reimagined New Hire Training and every certification requirement.</p>
+  <p>Nine weeks, ${totalH} hours of training and ${FD.length} days in the field. You completed Reimagined New Hire Training and every certification requirement.</p>
   <div class="tcta">${sx("certpdf", ic("dl") + "Download certificate")}${go("#/graduated/certificate", ic("eye") + "View certificate", "gh sx-ghw")}${sx("recordcsv", ic("file") + "Learning record (CSV)", "gh sx-ghw")}</div>
   <div class="sx-hstats">${[["9 / 9", "weeks complete"], [`${TOTAL}`, "lessons & labs"], ["5 / 5", "checkpoints passed"], [attRate() + "%", "attendance"]].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("")}</div>
 </div></div>
@@ -232,40 +221,30 @@ ${RO_NOTE}
   ${bullet("Safety Competency Check", "Exam · Week 3", G.scc, G.scc + "%", 80, 100, "Pass 80%")}
   ${bullet("Capstone · written", "Exam · Week 7", G.capW, G.capW + "%", 80, 100, "Pass 80%")}
   ${bullet("Capstone · practical", "Rubric 1–4 · Week 7", G.capP, G.capP + " / 4", 2.5, 4, "Pass 2.5")}
-  ${bullet("Ride review · Week 6", "Mentor · 1–5", r6, f1(r6) + " / 5", 3, 5, "Pass 3.0")}
-  ${bullet("Ride review · Week 8", "Mentor · 1–5", avg(G.crit[8]), f1(avg(G.crit[8])) + " / 5", 3, 5, "Pass 3.0")}
-  ${bullet("Ride review · Week 9", "Mentor · 1–5", r9, f1(r9) + " / 5", 3, 5, "Pass 3.0")}
 </div></div>
-<div class="g sx-g2b">
-  <div class="c">${ct("star", "Field skills · how you grew", "Mentor ratings, Week 6 vs Week 9")}${radar(RIDE_CRITERIA.map(c => c[0]), [{ n: "Week 6", v: G.crit[6], c: "#9aa7b8", fill: "rgba(154,167,184,.12)", dash: true }, { n: "Week 9", v: G.crit[9], c: "#0568ae", fill: "rgba(0,168,224,.2)" }], 5)}<div class="sx-gains"><span class="lbl" style="margin:0">Biggest gains</span>${RIDE_CRITERIA.map((c, i) => [c[0], G.crit[9][i] - G.crit[6][i], G.crit[9][i]]).filter(x => x[1] > 0).map(([n, d, v]) => `<span class="sx-gain">${ic("up", 12)}${esc(n)} <b>+${d}</b><em>${v}/5</em></span>`).join("")}</div><div class="sx-lg" style="justify-content:center"><span><i style="background:#0568ae"></i>Week 9 (final)</span><span><i style="background:#9aa7b8"></i>Week 6</span><span><i style="background:#e39b2d"></i>Pass level 3</span></div></div>
-  <div class="g" style="align-content:start">
-    <div class="c">${ct("up", "Ride review trend", `<span class="sx-up">${ic("up", 12)}Improved every review</span>`)}${rideTrend()}</div>
-    <div class="c sx-mini3">${[["ride", "15 / 15", "Rides logged"], ["clock", f1(fieldH / G.rideHours.length) + " h", "Avg per ride"], ["wrench", f1(jobs / G.rideJobs.length), "Jobs per ride"]].map(([i, v, l]) => `<div><span>${ic(i, 16)}</span><b>${v}</b><small>${l}</small></div>`).join("")}</div>
-  </div>
-</div>
+<div class="c">${ct("ride", "Your time in the field", "Attendance · mentor Rob Castillo")}<div class="sx-mini3">${[["ride", `${nFV} / ${nFV}`, "Field visits · Week 3"], ["route", `${nDD} / ${nDD}`, "Dispatch days · Weeks 6, 8, 9"], ["clock", f1(fieldH / FD.length) + " h", "Avg per field day"]].map(([i, v, l]) => `<div><span>${ic(i, 16)}</span><b>${v}</b><small>${l}</small></div>`).join("")}</div></div>
 <div class="c">${ct("award", "Skills you earned", `${BADGES.length} badges`)}<div class="sx-bdgs">${badges}</div></div>
 <div class="g sx-g2b">
   <div class="c">${ct("quote", "What your team said")}<div class="sx-quotes">${G.notes.map(([id, t, s]) => { const p = team(id); return `<div class="sx-q"><p>“${esc(t)}”</p><div><span class="sx-qa" style="background:${p.color}">${p.ini}</span><b>${esc(p.name)}</b><small>${esc(p.role)} · ${s}</small></div></div>`; }).join("")}</div></div>
-  <div class="c">${ct("check", "Certification requirements", pill("g", "7 of 7 met"))}<div class="sx-reqs">${reqs.map(([t, v]) => `<div><span class="st done">${ic("check")}</span><b>${t}</b><em>${v}</em></div>`).join("")}</div></div>
+  <div class="c">${ct("check", "Certification requirements", pill("g", "6 of 6 met"))}<div class="sx-reqs">${reqs.map(([t, v]) => `<div><span class="st done">${ic("check")}</span><b>${t}</b><em>${v}</em></div>`).join("")}</div></div>
 </div>
 <div class="g sx-g3">
   <div class="c sx-link" data-act="go" data-to="#/graduated/record"><span class="ico">${ic("file")}</span><div><b>Learning record</b><small>Every week, checkpoint and ride</small></div>${ic("chev", 16)}</div>
   <div class="c sx-link" data-act="go" data-to="#/graduated/certificate"><span class="ico">${ic("award")}</span><div><b>Certificate</b><small>${G.cert} · issued ${fs(gd)}</small></div>${ic("chev", 16)}</div>
-  <div class="c sx-link" data-act="go" data-to="#/graduated/record"><span class="ico">${ic("msg")}</span><div><b>Coaching notes</b><small>11 notes from your instructor and mentor</small></div>${ic("chev", 16)}</div>
+  <div class="c sx-link" data-act="go" data-to="#/graduated/record"><span class="ico">${ic("msg")}</span><div><b>Coaching notes</b><small>Notes from your instructor</small></div>${ic("chev", 16)}</div>
 </div>`;
   }
   function vRecord() {
-    const gd = gradDate(), rv = { 6: avg(G.crit[6]), 8: avg(G.crit[8]), 9: avg(G.crit[9]) };
-    const rides = [[3, 1], [3, 2], [3, 3], [3, 5], [6, 2], [6, 3], [6, 5], [8, 1], [8, 2], [8, 3], [8, 5], [9, 1], [9, 2], [9, 3], [9, 5]];
+    const gd = gradDate(), rides = [...FIELD_VISITS, ...DISPATCH_DAYS];
     const wkAtt = G.attWeeks.map(w => { const at = w[0] + w[1], base = at + w[2]; return base ? Math.round(at / base * 100) : 100; });
-    const cps = [["Safety Competency Check", "Exam · Week 3", G.scc + "%"], ["Feedback + ride review", "Week 6", f1(rv[6]) + " / 5"], ["Capstone", "Written + practical · Week 7", G.capW + "% · " + G.capP + " / 4"], ["Feedback + ride review", "Week 8", f1(rv[8]) + " / 5"], ["Feedback + ride review", "Week 9", f1(rv[9]) + " / 5"]];
-    const notes = [["tn", "Final note", "Week 9", G.notes[0][1]], ["rc", "Mentor sign-off", "Jan 8", G.notes[1][1]], ["tn", "Capstone feedback", "Week 7", "Strong practical — your test & turn-up was clean and well documented."], ["rc", "Ride review", "Week 6", "Good start in the field. Work on ONT activation speed."]];
+    const cps = [["Safety Competency Check", "Exam · Week 3 · one attempt", G.scc + "%"], ["L1 feedback", "Week 6", "Sent"], ["Capstone", "Written + practical · Week 7", G.capW + "% · " + G.capP + " / 4"], ["L1 feedback", "Week 8", "Sent"], ["L1 feedback", "Week 9", "Sent"]];
+    const notes = [["tn", "Final note", "Week 9", G.notes[0][1]], ["tn", "Capstone feedback", "Week 7", "Strong practical — your test & turn-up was clean and well documented."], ["tn", "Field week check-in", "Week 6", "Good start on your dispatch days. Keep asking your mentor questions on every job."]];
     return `<div class="hd"><div><div class="h1">Learning record</div><div class="sub">Your complete program record · graduated ${fl(gd)}</div></div><div class="r">${sx("recordcsv", ic("dl") + "Download CSV", "gh")}${sx("certpdf", ic("award") + "Certificate (PDF)")}</div></div>
 ${RO_NOTE}
 <div class="g sx-g2b"><div class="c">${ct("cal", "Week by week")}<div class="rows">${WEEKS.map((w, i) => `<div class="row"><span class="st done">${ic("check")}</span><div class="rm"><b>Week ${w.n} · ${w.title}</b><span>${fs(PLAN[i * 5])} – ${fs(PLAN[i * 5 + 4])} · attendance ${wkAtt[i]}%</span></div><div style="width:90px">${bar(100)}</div></div>`).join("")}</div></div>
 <div class="g" style="align-content:start"><div class="c">${ct("shield", "Checkpoints")}<div class="rows">${cps.map(c => `<div class="row"><span class="st done">${ic("check")}</span><div class="rm"><b>${c[0]}</b><span>${c[1]}</span></div>${pill("g", c[2])}</div>`).join("")}</div></div>
-<div class="c">${ct("msg", "Coaching notes", "11 notes · view-only")}<div class="rows">${notes.map(([id, t, s, x]) => { const p = team(id); return `<div class="row"><span class="sx-qa" style="background:${p.color}">${p.ini}</span><div class="rm"><b>${t} · ${esc(p.name)}</b><span>${s} · ${esc(x)}</span></div></div>`; }).join("")}</div></div></div></div>
-<div class="c">${ct("ride", "Ride-alongs", "15 of 15 · mentor Rob Castillo")}<div class="tw"><table><tr><th>#</th><th>Day</th><th>Date</th><th>Hours</th><th>Jobs</th><th>Review</th></tr>${rides.map(([w, d], i) => `<tr><td class="m">${i + 1}</td><td><b>${WD(w, d)}</b></td><td>${fd(wday(w, d))}</td><td>${G.rideHours[i]} h</td><td>${G.rideJobs[i]}</td><td>${rv[w] && d === 5 ? pill("g", f1(rv[w]) + " / 5") : '<span class="m">—</span>'}</td></tr>`).join("")}</table></div></div>
+<div class="c">${ct("msg", "Coaching notes", "From your instructor · view-only")}<div class="rows">${notes.map(([id, t, s, x]) => { const p = team(id); return `<div class="row"><span class="sx-qa" style="background:${p.color}">${p.ini}</span><div class="rm"><b>${t} · ${esc(p.name)}</b><span>${s} · ${esc(x)}</span></div></div>`; }).join("")}</div></div></div></div>
+<div class="c">${ct("ride", "Field days attended", `${FIELD_VISITS.length} field visits · ${DISPATCH_DAYS.length} dispatch days · mentor Rob Castillo`)}<div class="tw"><table><tr><th>#</th><th>Day</th><th>Date</th><th>Type</th><th>Hours</th><th>Jobs</th><th>Attendance</th></tr>${rides.map(([w, d], i) => `<tr><td class="m">${i + 1}</td><td><b>${WD(w, d)}</b></td><td>${fd(wday(w, d))}</td><td>${w === 3 ? "Field visit" : "Dispatch"}</td><td>${G.rideHours[i]} h</td><td>${G.rideJobs[i]}</td><td>${pill("g", "Attended")}</td></tr>`).join("")}</table></div></div>
 <div class="note">Certificate ${G.cert}. This record is view-only. For corrections, contact your manager.</div>`;
   }
   function certHTML() {
@@ -277,7 +256,7 @@ ${RO_NOTE}
   <div class="sx-cert-name">Dane Johnson</div>
   <div class="sx-cert-p">has successfully completed the</div>
   <div class="sx-cert-prog">Reimagined New Hire Training · Fiber Technician</div>
-  <div class="sx-cert-p">a 9-week program of classroom, lab and field training, including the Safety Competency Check, Capstone and three ride-along reviews.</div>
+  <div class="sx-cert-p">a 9-week program of classroom, lab and field training, including five field visits, the Safety Competency Check and the Capstone.</div>
   <div class="sx-cert-meta"><div><b>${fl(gd)}</b><span>Date of completion</span></div><div class="sx-seal">${ic("award", 34)}<small>CERTIFIED</small></div><div><b>FF-DAL-2611 · Dallas</b><span>Cohort</span></div></div>
   <div class="sx-cert-sign"><div><i>Tomás Nguyen</i><span>Instructor</span></div><div><i>Rob Castillo</i><span>Field mentor</span></div></div>
   <div class="sx-cert-id">Certificate ID ${G.cert}</div>
@@ -306,7 +285,7 @@ ${RO_NOTE}
   function addFlowCards() {
     const g = document.querySelector(".flowgrid"); if (!g || g.querySelector(".sx-fs")) return;
     const n = g.children.length;
-    g.insertAdjacentHTML("beforeend", `<div class="fstep sx-fs" data-act="go" data-to="#/holiday"><div class="n">${n + 1}</div><b>Holiday day</b><span>What a trainee sees on Thanksgiving: plan paused, back-on date, nothing due</span></div><div class="fstep sx-fs" data-act="go" data-to="#/graduated"><div class="n">${n + 2}</div><b>Graduated</b><span>Celebration, results, charts, badges and certificate download (view-only)</span></div>`);
+    g.insertAdjacentHTML("beforeend", `${CONFIG.showHolidays ? `<div class="fstep sx-fs" data-act="go" data-to="#/holiday"><div class="n">${n + 1}</div><b>Holiday day</b><span>What a trainee sees on Thanksgiving: plan paused, back-on date, nothing due</span></div>` : ""}<div class="fstep sx-fs" data-act="go" data-to="#/graduated"><div class="n">${n + (CONFIG.showHolidays ? 2 : 1)}</div><b>Graduated</b><span>Celebration, results, charts, badges and certificate download (view-only)</span></div>`);
   }
   new MutationObserver(() => { if (!busy) draw(); }).observe(root, { childList: true });
   window.addEventListener("hashchange", draw);
@@ -321,7 +300,7 @@ ${RO_NOTE}
     window.addEventListener("afterprint", done); setTimeout(() => window.print(), 250);
   }
   function recordCsv() {
-    const gd = gradDate(), rows = [["Fiber Academy · learning record"], ["Trainee", "Dane Johnson"], ["Cohort", "FF-DAL-2611 · Dallas"], ["Status", "Graduated " + fl(gd)], ["Certificate", G.cert], [], ["Week", "Title", "Present", "Late", "Absent", "Excused", "Status"], ...WEEKS.map((w, i) => [w.n, w.title, ...G.attWeeks[i], "Complete"]), [], ["Assessment", "Result", "Status"], ["Safety Competency Check", G.scc + "%", "Passed"], ["Capstone written", G.capW + "%", "Passed"], ["Capstone practical", G.capP + " / 4", "Passed"], ...[6, 8, 9].map(w => ["Ride review week " + w, f1(avg(G.crit[w])) + " / 5", "Passed"])];
+    const gd = gradDate(), rows = [["Fiber Academy · learning record"], ["Trainee", "Dane Johnson"], ["Cohort", "FF-DAL-2611 · Dallas"], ["Status", "Graduated " + fl(gd)], ["Certificate", G.cert], [], ["Week", "Title", "Present", "Late", "Absent", "Excused", "Status"], ...WEEKS.map((w, i) => [w.n, w.title, ...G.attWeeks[i], "Complete"]), [], ["Assessment", "Result", "Status"], ["Safety Competency Check", G.scc + "%", "Passed"], ["Capstone written", G.capW + "%", "Passed"], ["Capstone practical", G.capP + " / 4", "Passed"], [], ["Field day", "Type", "Attendance"], ...[...FIELD_VISITS, ...DISPATCH_DAYS].map(([w, d]) => [WD(w, d), w === 3 ? "Field visit" : "Dispatch", "Attended"])];
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n")], { type: "text/csv" })); a.download = "fiber-academy-learning-record.csv"; document.body.appendChild(a); a.click(); a.remove();
     toast("Learning record downloaded.");
   }

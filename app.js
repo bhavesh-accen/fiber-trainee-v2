@@ -41,13 +41,13 @@ const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const WD = (w, d) => `Week ${w} · Day ${d}`;
 const dayState = (w, d) => { const x = wday(w, d); return x < TODAY ? "past" : same(x, TODAY) ? "today" : "up"; };
 /* ---------------- state ---------------- */
-const KEY = "fa-trainee-v13";
+const KEY = "fa-trainee-v14";
 function fresh() {
   const st = {}; LESSONS.forEach(l => st[l.id] = l.status);
   return {
     lessons: st, late: { "w2-04": true }, week: CUR_W, open: {}, showAll: {}, courseSeg: "all", cal: { y: 2026, m: 10 }, pplPage: 1, pplQ: "", resCat: "All", dark: false, step: 0,
     exam: { state: "idle", ans: {}, idx: 0, secs: 2700, attempt: 1 }, l1: { state: "idle", ans: {} },
-    coach: { ack: {}, replies: {}, asks: [] }, rideReqs: [],
+    coach: { ack: {}, replies: {}, asks: [] }, rideReqs: [], openedAt: {}, attest: {}, relAuto: false,
     notifs: [
       { t: "1 lesson is behind", s: "Asbestos: Preventing Exposure (Week 2 · Day 1)", unread: true, go: "#/day/2-1" },
       { t: "Note from Tomás Nguyen", s: "About catching up before your lab", unread: true, go: "#/coaching" },
@@ -56,7 +56,7 @@ function fresh() {
   };
 }
 let S;
-try { S = JSON.parse(localStorage.getItem(KEY)); if (!S || !S.lessons || !S.exam || !S.l1 || !S.coach || !S.cal) S = fresh(); } catch (e) { S = fresh(); }
+try { S = JSON.parse(localStorage.getItem(KEY)); if (!S || !S.lessons || !S.exam || !S.l1 || !S.coach || !S.cal || !S.attest) S = fresh(); } catch (e) { S = fresh(); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 /* ---------------- derived data ---------------- */
 const ALL = () => LESSONS.map(l => Object.assign({}, l, { status: S.lessons[l.id] || l.status }));
@@ -75,29 +75,30 @@ const weekPct = w => w < CUR_W ? 100 : w > CUR_W ? 0 : pct(stats(weekLessons(w))
 const nextItem = ls => ls.find(l => l.status === "b") || ls.find(l => l.status === "p") || ls.find(l => l.status === "n");
 function examScore() { let ok = 0; const missed = []; EXAM.forEach((q, i) => S.exam.ans[i] === q[3] ? ok++ : missed.push(i)); return { ok, pct: Math.round(ok / EXAM.length * 100), missed }; }
 const sccPassed = () => S.exam.state === "evaluated" && examScore().pct >= 80;
-const l1Passed = () => S.l1.state === "released";
-const cpPassed = () => (sccPassed() ? 1 : 0) + (l1Passed() ? 1 : 0);
+const l1Sent = () => S.l1.state === "submitted";
+const cpPassed = () => (sccPassed() ? 1 : 0) + (l1Sent() ? 1 : 0);
 function cpStatus(id) {
-  if (id === "scc") return { idle: ["x", "Not started"], progress: ["b", "In progress"], submitted: ["y", "With instructor"], evaluated: sccPassed() ? ["g", "Passed · " + examScore().pct + "%"] : ["r", "Not passed · " + examScore().pct + "%"] }[S.exam.state];
-  if (id === "l1w6") return { idle: ["x", "Not started"], submitted: ["y", "With instructor"], released: ["g", "Passed · 4.1 / 5"] }[S.l1.state];
+  if (id === "scc") return { idle: ["x", "Not started"], progress: ["b", "In progress"], submitted: ["y", "With instructor"], evaluated: sccPassed() ? ["g", "Passed · " + examScore().pct + "%"] : ["r", "Not met · " + examScore().pct + "%"] }[S.exam.state];
+  if (id === "l1w6") return { idle: ["x", "Not started"], submitted: ["g", "Sent"] }[S.l1.state] || ["x", "Not started"];
   return ["x", "Upcoming"];
 }
 const courseLessons = c => ALL().filter(l => l.week === c.week && c.days.includes(l.day) && req(l));
 function cState(c) { if (c.week < CUR_W) return "done"; if (c.week === CUR_W) return "now"; return "up"; }
 const CI = id => COURSE_INFO[id] || { desc: "", take: [], format: "" };
 const curCourse = () => COURSES.find(c => c.week === CUR_W && c.days.includes(CUR_D)) || COURSES.find(c => c.week === CUR_W);
-/* ---- ride-alongs ---- */
-const RIDES = [[3, 1], [3, 2], [3, 3], [3, 5], [6, 2], [6, 3], [6, 5], [8, 1], [8, 2], [8, 3], [8, 5], [9, 1], [9, 2], [9, 3], [9, 5]].map(([w, d]) => ({ w, d, type: w === 3 ? "Field mentor dispatch" : "Dispatch & mentor ride", mentor: "Rob Castillo" }));
-const DEMO_RIDE = { "6-2": 4.0, "6-3": 4.2, "6-5": 4.1 };
-const rideScore = r => S.l1.state === "released" ? DEMO_RIDE[r.w + "-" + r.d] || null : null;
-const ridesDone = () => RIDES.filter(rideScore).length;
-const rideAvg = () => { const v = RIDES.map(rideScore).filter(Boolean); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : ""; };
+/* ---- field time: attendance only (mentor observation forms are tracked separately and never shown here) ---- */
+const FIELD = [...FIELD_VISITS.map(([w, d]) => ({ w, d, kind: "visit", type: "Field visit" })), ...DISPATCH_DAYS.map(([w, d]) => ({ w, d, kind: "disp", type: "Dispatch with mentor" }))].map(f => Object.assign(f, { mentor: "Rob Castillo" }));
+const isFieldVisit = (w, d) => FIELD_VISITS.some(([a, b]) => a === w && b === d);
+const cpOn = (w, d) => CHECKPOINTS.find(c => c.week === w && c.day === d);
+const attended = f => wday(f.w, f.d) < TODAY && !same(wday(f.w, f.d), TODAY); // demo: past field days were attended (recorded by instructor / mentor)
+const fvDone = () => FIELD.filter(f => f.kind === "visit" && attended(f)).length;
+const dispDone = () => FIELD.filter(f => f.kind === "disp" && attended(f)).length;
 /* ---- coaching notes (newest first) ---- */
 function COACH_NOTES() {
   const solved = lesson("w2-16").status === "d";
-  const N = (id, k, title, date, text, extra) => Object.assign({ id, k, title, date, text, who: k === "alert" ? "Automatic alert · sent to Tomás Nguyen" : "Tomás Nguyen · Instructor" }, extra || {});
+  const N = (id, k, title, date, text, extra) => Object.assign({ id, k, title, date, text, who: k === "alert" ? "Automatic alert · sent to you and Tomás Nguyen" : "Tomás Nguyen · Instructor", emailed: k !== "ask" }, extra || {});
   return [
-    ...S.coach.asks.map((a, i) => N("q" + i, "ask", "You asked for help", "Just now", a, { who: "You → Tomás Nguyen" })).reverse(),
+    ...S.coach.asks.map((a, i) => N("q" + i, "ask", "You asked for help", "Just now", a, { who: "You → Tomás Nguyen", emailed: true })).reverse(),
     N("a1", "alert", solved ? "Caught up — thanks!" : "You're behind on 1 lesson", "Tue, Nov 10", "Your lesson “Asbestos: Preventing Exposure” wasn't finished on its day. Please complete it before your lab — we build on it in the safety brief.", { solved, cta: solved ? "" : btn("Open lesson", "launch", 'data-id="w2-16"', "xs"), tagline: WD(2, 1) }),
     N("n1", "note", "Before today's lab", "Tue, Nov 10", "Finish the asbestos lesson before your lab — we build on it. Bring your full PPE kit, including gloves for the air test."),
     N("n2", "note", "Great start on Day 1", "Mon, Nov 9", "You finished almost all of Day 1 with strong knowledge-check scores. Keep that pace going into the lab."),
@@ -120,13 +121,13 @@ const bar = (p, c = "") => `<div class="bar ${c}"><i style="width:${p}%"></i></d
 const ct = (i, t, r = "") => `<div class="ct">${ic(i)}${t}<div class="r">${r}</div></div>`;
 const row = (i, t, s, r = "", cls = "", attrs = "") => `<div class="row ${attrs ? "clk" : ""}" ${attrs}><div class="ico ${cls}">${ic(i)}</div><div class="rm"><b>${t}</b><span>${s}</span></div>${r}</div>`;
 const stIcon = l => l.status === "d" ? `<span class="st ${S.late[l.id] ? "late" : "done"}" title="${S.late[l.id] ? "Done late" : "Done"}">${ic("check")}</span>` : `<span class="st ${{ b: "behind", p: "now", l: "lock" }[l.status] || ""}"></span>`;
-const TY = { el: "Watch & read", act: "Practice", doc: "Document", quiz: "Quiz", lab: "Instructor-led", field: "Field day" };
+const TY = { el: "Watch & read", act: "Practice", doc: "Document", quiz: "Quiz", lab: "Instructor-led", field: "Field visit" };
 const KEYLINE = `<div class="key"><span><span class="st done">${ic("check")}</span>Done</span><span><span class="st late">${ic("check")}</span>Done late — finished after its day</span><span><span class="st behind"></span>Behind — its day has passed</span><span><span class="st now"></span>In progress</span><span><span class="st"></span>To do</span><span><span class="st lock"></span>Opens later</span></div>`;
 const takeList = (arr, sm) => `<ul class="take ${sm ? "sm" : ""}">${arr.map(t => `<li>${ic("check")}<span>${t}</span></li>`).join("")}</ul>`;
 /* ---------------- routing ---------------- */
 const FLOW = [
   ["#/dashboard", "Dashboard"], ["#/plan", "9-week program plan"], ["#/climb", "My Climb"], ["#/day/2-2", "Today's courses (day view)"], ["#/courses", "Courses"], ["#/course/c2", "A course (days inside)"],
-  ["#/schedule", "Schedule"], ["#/progress", "Progress & Cert."], ["#/exam", "Checkpoint exam"], ["#/l1", "Feedback + ride review"],
+  ["#/schedule", "Schedule"], ["#/progress", "Progress & Cert."], ["#/exam", "Checkpoint exam"], ["#/l1", "L1 feedback"],
   ["#/overview", "Learning Overview"], ["#/coaching", "Coaching & Feedback"], ["#/people", "People"], ["#/resources", "Resources"]
 ];
 const NAV = [["home", "Dashboard", "#/dashboard"], ["plan", "Program Plan", "#/plan"], ["mtn", "My Climb", "#/climb"], ["grid", "Courses", "#/courses"], ["book", "Today's Training", "#/day/2-2"], ["cal", "Schedule", "#/schedule"], ["chart", "Progress & Cert.", "#/progress"], ["file", "Learning Overview", "#/overview"], ["msg", "Coaching & Feedback", "#/coaching"], ["users", "People", "#/people"], ["folder", "Resources", "#/resources"]];
@@ -165,7 +166,7 @@ function crumbs(parts) { return `<div class="bc">${parts.map(([h, t], i) => (i ?
 /* ================= SCREENS ================= */
 /* ---- flow map ---- */
 function vFlow() {
-  const desc = ["KPIs, today's focus, this week, next week and the 9-week plan", "The whole program at a glance — the big picture", "Where you are in the 9 weeks", "Today's modules and lessons", "Every course with what you'll learn", "A course and its days", "Month calendar with labs, rides, checkpoints and holidays", "Where you stand and what you need to certify", "Take a checkpoint exam; your instructor marks it", "Quick feedback; your instructor scores your rides", "Full record incl. ride-alongs and scores, ready to export", "Inbox of notes, alerts and your help requests", "Your support team and cohort", "Guides, tools and links"];
+  const desc = ["KPIs, today's focus, this week, next week and the 9-week plan", "The whole program at a glance — the big picture", "Where you are in the 9 weeks", "Today's modules and lessons", "Every course with what you'll learn", "A course and its days", "Month calendar with labs, field visits, dispatch days and checkpoints", "Where you stand and what you need to certify", "Take the Safety Competency Check (one attempt)", "Quick, ungraded feedback on your training", "Full record incl. field days attended, ready to export", "Inbox of notes, alerts and your help requests", "Your support team and cohort", "Guides, tools and links"];
   return `<div class="hd"><div><div class="h1">Fiber Academy · trainee prototype</div><div class="sub">Reimagined New Hire Training · Today is <b>Tue, Nov 10 2026</b> (${WD(CUR_W, CUR_D)}). Every button works — use the bar at the bottom to walk through.</div></div><div class="r">${go("#/dashboard", ic("play") + "Start walkthrough")}</div></div>
 <div class="notice b">${ic("comment")}<span><b>Reviewing?</b> Turn on <b>Feedback mode</b> in the bottom bar, then click anything on a screen to leave a comment. Comments are saved in your browser — open <b>Comments</b> and use <b>Download</b> to share them, or <b>Import</b> to load comments from others.</span></div>
 <div class="flowgrid">${FLOW.map((f, i) => `<div class="fstep" data-act="go" data-to="${f[0]}"><div class="n">${i + 1}</div><b>${f[1]}</b><span>${desc[i]}</span></div>`).join("")}</div>`;
@@ -173,13 +174,13 @@ function vFlow() {
 /* ---- shared bits ---- */
 const isOpen = (w, d) => w < CUR_W || (w === CUR_W && (!d || dayState(w, d) !== "up"));
 const opensOn = (w, d) => fd(wday(w, d || 1));
-const dayKind = (w, d) => { const t = dayType(w, d).type, ls = dayLessons(w, d); if (t === "chk") return ["chk", "Checkpoint", "shield"]; if (t === "disp" || t === "ride") return ["ride", "Field day", "ride"]; if (ls.length && ls.every(l => l.type === "lab")) return ["lab", "Instructor-led", "lab"]; return ["learn", ls.some(l => l.type === "lab") ? "Self-study + lab" : "Self-study", "book"]; };
-const dayMeta = (w, d) => { const s = dStats(w, d), m = modules(w, d).length; return s.total ? `${m} module${m > 1 ? "s" : ""} · ${s.total} item${s.total > 1 ? "s" : ""} · ≈ ${hm(s.mins)}` : dayType(w, d).type === "chk" ? "Checkpoint in the portal" : "With your field mentor"; };
+const dayKind = (w, d) => { const t = dayType(w, d).type, ls = dayLessons(w, d); if (t === "chk") return ["chk", "Checkpoint", "shield"]; if (t === "disp" || t === "ride") return ["ride", isFieldVisit(w, d) ? "Field visit" : t === "ride" ? "Dispatch" : "Onboarding", "ride"]; if (ls.length && ls.every(l => l.type === "lab")) return ["lab", "Instructor-led", "lab"]; return ["learn", ls.some(l => l.type === "lab") ? "Self-study + lab" : "Self-study", "book"]; };
+const dayMeta = (w, d) => { const s = dStats(w, d), m = modules(w, d).length; return s.total ? `${m} module${m > 1 ? "s" : ""} · ${s.total} item${s.total > 1 ? "s" : ""} · ≈ ${hm(s.mins)}` : dayType(w, d).type === "chk" ? "Checkpoint in the portal" : cpOn(w, d) ? "With your field mentor · checkpoint in the portal" : "With your field mentor"; };
 function ring(p, size = 96, stroke = 10, col = "#0568ae") { const r = (size - stroke) / 2, C = 2 * Math.PI * r; return `<div class="ring" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#e8eef5" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p / 100)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg><b>${p}%</b></div>`; }
 /* week focus block — Dashboard, Day view, Course, Schedule */
 const weekFocus = w => `<div class="wfocus"><div><div class="lbl">${ic("target")}Week ${w} focus · ${WEEK_INFO[w].theme}</div><p><b style="color:var(--navy)">${WEEK_INFO[w].focus}</b> ${WEEK_INFO[w].desc}</p></div><div><div class="lbl">By the end of the week</div>${takeList(WEEK_INFO[w].take)}</div></div>`;
 /* ---- 9-week program plan grid (mirrors the client's plan) ---- */
-const SHORT = { "Field Mentor Dispatch": "Mentor dispatch", "New Hire Dispatch & Field Mentor Ride": "Mentor ride", "L1 Feedback and RIDE Observation": "L1 + RIDE", "Safety Competency Check": "Safety check", "Onboarding Vehicle, Tools, & Supplies": "Vehicle & tools", "Expert Path Fiber Installation": "Expert Path Fiber Installation", "Expert Path Fiber Repair": "Fiber Repair", "Ladder and Pole Aptitude": "Ladder and Pole Aptitude", "Safety Fundamentals": "Safety Fundamentals", "Capstone": "Capstone" };
+const SHORT = { "Field Visit": "Field visit", "Field Visit · Safety Competency Check": "Field visit + Safety check", "New Hire Dispatch with Field Mentor": "Dispatch", "L1 Feedback": "L1 feedback", "Safety Competency Check": "Safety check", "Onboarding Vehicle, Tools, & Supplies": "Vehicle & tools", "Expert Path Fiber Installation": "Expert Path Fiber Installation", "Expert Path Fiber Repair": "Fiber Repair", "Ladder and Pole Aptitude": "Ladder and Pole Aptitude", "Safety Fundamentals": "Safety Fundamentals", "Capstone": "Capstone" };
 function planGrid(compact) {
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
   let h = `<div class="ph blank"></div>` + days.map(d => `<div class="ph">${compact ? d.slice(0, 3) : d}</div>`).join("");
@@ -203,14 +204,14 @@ function planGrid(compact) {
   });
   return `<div class="pgwrap"><div class="p9 ${compact ? "compact" : ""}">${h}</div></div>`;
 }
-const planLegend = `<div class="plg"><span><i style="background:var(--pt)"></i>Classroom & lab training</span><span><i style="background:var(--pd)"></i>Field mentor dispatch / onboarding</span><span><i style="background:var(--pr)"></i>Dispatch & mentor ride</span><span><i style="background:var(--pc)"></i>Checkpoint</span></div>`;
+const planLegend = `<div class="plg"><span><i style="background:var(--pt)"></i>Classroom & lab training</span><span><i style="background:var(--pd)"></i>Field visit / onboarding</span><span><i style="background:var(--pr)"></i>Dispatch with mentor</span><span><i style="background:var(--pc)"></i>Checkpoint</span></div>`;
 /* ---- dashboard ---- */
 function vDashboard() {
   const [title, desc, take] = DAY_INFO[CUR_W][CUR_D - 1], st = dStats(CUR_W, CUR_D), b = behind(), mods = modules(CUR_W, CUR_D), cp = CHECKPOINTS[0], [cc, cl] = cpStatus("scc"), note = COACH_NOTES().find(n => n.k === "note"), cc0 = curCourse(), NW = CUR_W + 1;
   const kp = [["trophy", "Program progress", overall() + "%", `Week ${CUR_W} of 9 · graduation Jan 8`, overall(), "#/progress"],
     ["book", "Lessons completed", `${doneCount()}<small> / ${TOTAL}</small>`, b.length ? `<span class="neg">${b.length} behind</span>` : "None behind", pct(doneCount(), TOTAL), "#/overview"],
-    ["shield", "Checkpoints passed", `${cpPassed()}<small> / 5</small>`, `Next: ${cp.title}`, cpPassed() * 20, "#/progress"],
-    ["ride", "Ride-alongs", `${ridesDone()}<small> / ${RIDES.length}</small>`, `Start ${WD(3, 1)}`, pct(ridesDone(), RIDES.length), "#/overview"]]
+    ["shield", "Checkpoints done", `${cpPassed()}<small> / 5</small>`, `Next: ${cp.title}`, cpPassed() * 20, "#/progress"],
+    ["ride", "Field visits", `${fvDone()}<small> / ${FIELD_VISITS.length}</small>`, fvDone() ? "Days you attended in Week 3" : `Week 3 · starts ${fs(wday(3, 1))}`, pct(fvDone(), FIELD_VISITS.length), "#/overview"]]
     .map(([i, k, v, f, p, h]) => `<div class="kcard" data-act="go" data-to="${h}"><div class="kt"><span class="ki">${ic(i)}</span>${k}</div><div class="kv">${v}</div>${bar(p)}<div class="kf">${f}</div></div>`).join("");
   const modsHtml = mods.map(m => { const ms = stats(m.ls), done = ms.done === ms.total; return `<div class="tmod ${done ? "done" : ""}" data-act="openDay" data-w="${CUR_W}" data-d="${CUR_D}"><span class="tm-i">${done ? ic("check") : ic(m.ls.every(l => l.type === "lab") ? "lab" : "book")}</span><div><b>${m.name}</b><span>${ms.done}/${ms.total} done</span></div></div>`; }).join("");
   const today = `<div class="todaycard">
@@ -231,7 +232,7 @@ function vDashboard() {
 <div class="c">${ct("cal", `This week · Week ${CUR_W} · ${WEEKS[CUR_W - 1].title}`, lnk("#/climb", "My Climb " + ic("chev")))}${weekFocus(CUR_W)}<div class="wstrip">${week}</div></div>
 <div class="g nwplan">${nextWeek}${planMini}</div>
 <div class="g g3">${cc0 ? `<div class="c ccard" data-act="go" data-to="#/course/${cc0.id}"><div class="lbl">${ic("grid")}Your current course</div><b>${cc0.title}</b><p>${CI(cc0.id).desc}</p><span class="m small">${CI(cc0.id).format}</span><span class="lnk">Open course ${ic("chev")}</span></div>` : ""}
-<div class="c mini2" data-act="go" data-to="#/progress"><span class="ico">${ic("shield")}</span><div class="t"><div class="lbl">Next checkpoint · ${WD(cp.week, cp.day)}</div><b>${cp.title}</b><span>${fd(wday(cp.week, cp.day))} · 25 questions on Weeks 1–2 · 80% to pass</span><div style="margin-top:6px">${pill(cc, cl)}</div></div></div>
+<div class="c mini2" data-act="go" data-to="#/progress"><span class="ico">${ic("shield")}</span><div class="t"><div class="lbl">Next checkpoint · ${WD(cp.week, cp.day)}</div><b>${cp.title}</b><span>${fd(wday(cp.week, cp.day))} · 25 questions on Weeks 1–2 · 80% to pass · one attempt</span><div style="margin-top:6px">${pill(cc, cl)}</div></div></div>
 <div class="c mini2" data-act="coachopen" data-id="${note.id}"><span class="ico av" style="background:#0568ae">TN</span><div class="t"><div class="lbl">From your instructor ${S.coach.ack[note.id] ? "" : pill("b", "New")}</div><b>${note.title}</b><span>${esc(note.text.slice(0, 90))}…</span></div>${ic("chev", 16)}</div></div>`;
 }
 /* ---- Program plan: the big picture ---- */
@@ -244,7 +245,7 @@ function vPlan() {
     return `<div class="wkr ${st === "cur" ? "cur" : st === "lock" || st === "next" ? "lock" : ""}"><div class="wn"><small>WEEK</small><b>${w.n}</b></div><div class="t"><b>${w.title} <span class="pill p">${i.theme}</span></b><div class="m small">${fs(wday(w.n, 1))} – ${fs(wday(w.n, 5))}${courses ? " · " + courses : ""}${CKW[w.n] ? " · Checkpoint: " + CKW[w.n] : ""}</div>${body}</div><div class="side">${tag}${w.n <= CUR_W ? lnk("#/climb", "Open week " + ic("chev")).replace('data-act="go" data-to="#/climb"', `data-act="week" data-w="${w.n}"`) : ""}</div></div>`;
   }).join("");
   return `<div class="planhead"><div><div class="eyebrow">Your program at a glance · Nov 2, 2026 → Jan 8, 2027</div><div class="t">Reimagined New Hire Training</div></div><span class="p9badge">9 WEEKS</span></div>
-<div class="c">${planGrid(false)}${planLegend}<div class="note" style="margin-top:12px"><b>How to read this:</b> each row is a week and each column a training day. Tap a cell to open that day — days and weeks ahead stay locked until you reach them. Weekends and holidays (Thanksgiving, Christmas, New Year's) are skipped, so later weeks shift by a few days.</div></div>
+<div class="c">${planGrid(false)}${planLegend}<div class="note" style="margin-top:12px"><b>How to read this:</b> each row is a week and each column a training day. Tap a cell to open that day — days and weeks ahead stay locked until you reach them. Weekends and non-training days are skipped, so later weeks can shift by a few days.</div></div>
 <div class="c">${ct("list", "What each week is about", `<span class="m small">Graduation · Fri, Jan 8</span>`)}<div class="wkl">${weeks}</div></div>`;
 }
 /* ---- My Climb: where am I in the program ---- */
@@ -283,7 +284,7 @@ ${s.total ? `<div class="prog" style="margin-top:12px">${bar(pct(s.done, s.total
 <div class="dh-r"><div class="lbl">By the end of this day</div>${takeList(take)}
 <div class="wkctx"><div class="lbl">${ic("target")}Week ${W} focus · ${WEEK_INFO[W].theme}</div><p>${WEEK_INFO[W].focus} ${WEEK_INFO[W].desc}</p></div>
 ${course ? `<div class="wkctx"><div class="lbl">${ic("grid")}Course</div><p><b style="color:var(--navy)">${lnk("#/course/" + course.id, esc(course.title))}</b> — ${CI(course.id).desc}</p></div>` : ""}</div></div>`;
-  if (!ls.length) { const ty = dayType(W, D).type; return head + `<div class="c"><div class="empty">${ty === "chk" ? `This is a checkpoint day. ${lnk("#/progress", "Go to your checkpoints " + ic("chev"))}` : `A field day with your mentor — your mentor logs the ride. ${lnk("#/schedule", "See schedule " + ic("chev"))}`}</div></div>`; }
+  if (!ls.length) { const ty = dayType(W, D).type; return head + `<div class="c"><div class="empty">${ty === "chk" ? `This is a checkpoint day. ${lnk("#/progress", "Go to your checkpoints " + ic("chev"))}` : `${isFieldVisit(W, D) ? "A field visit" : "A dispatch day"} with your field mentor. Your attendance is recorded for you.${cpOn(W, D) ? " " + lnk("#/progress", "Today's checkpoint: " + cpOn(W, D).title + " " + ic("chev")) : " " + lnk("#/schedule", "See schedule " + ic("chev"))}`}</div></div>`; }
   const curMod = nx ? nx.block : null;
   const cards = mods.map((m, i) => {
     const ms = stats(m.ls), key = `${W}-${D}-${m.b}`, done = ms.done === ms.total, allLab = m.ls.every(l => l.type === "lab");
@@ -299,8 +300,9 @@ ${open ? `<div class="modb">${shown.map(lrow).join("")}${m.ls.length > LIMIT ? `
 }
 function lrow(l) {
   const isT = l.type === "lab" || l.type === "field";
-  const sub = isT ? `${TY[l.type]} · ${hm(l.min)}${l.room ? " · " + l.room : ""}` : `${TY[l.type]} · ${hm(l.min)}${l.code ? " · #" + l.code : ""}${l.buffer ? " · can move to the next day" : ""}`;
-  const act = isT ? btn("Details", "lab", `data-id="${l.id}"`, "xs gh") : l.status === "d" ? (S.late[l.id] ? pill("a", "Done late") : "") : l.status === "l" ? "" : btn(l.status === "b" ? "Catch up" : l.status === "p" ? "Continue" : "Start", "launch", `data-id="${l.id}"`, "xs " + (l.status === "n" ? "gh" : ""));
+  const at = S.attest[l.id] ? new Date(S.attest[l.id]) : null;
+  const sub = isT ? `${TY[l.type]} · ${hm(l.min)}${l.room ? " · " + l.room : ""}` : `${TY[l.type]} · ${hm(l.min)}${l.code ? " · #" + l.code : ""}${l.buffer ? " · can move to the next day" : ""}${at ? ` · <span class="attest">${ic("check", 11)}You confirmed ${fs(TODAY)}, ${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>` : ""}`;
+  const act = isT ? btn("Details", "lab", `data-id="${l.id}"`, "xs gh") : l.status === "d" ? (S.late[l.id] ? pill("a", "Done late") : "") : l.status === "l" ? "" : btn(l.status === "b" ? "Catch up" : l.status === "p" ? "Continue" : "Start", "launch", `data-id="${l.id}"`, "xs " + (l.status === "n" ? "gh" : "")) + (S.openedAt[l.id] && l.status !== "d" ? " " + btn(ic("check", 12) + "Mark done", "markdone", `data-id="${l.id}"`, "xs gh") : "");
   return `<div class="lrow ${l.status === "b" ? "behind" : ""} ${l.status === "d" ? "isdone" : ""}" id="row-${l.id}">${isT ? `<span class="ico" style="width:22px;height:22px;border-radius:7px">${ic("lab", 12)}</span>` : stIcon(l)}<div class="t"><b>${esc(l.title)}</b><span>${sub}</span></div>${act}</div>`;
 }
 /* ---- courses: what's inside the program ---- */
@@ -335,8 +337,8 @@ function events(w, d) {
   const t = dayType(w, d), out = [], mods = modules(w, d);
   if (mods.some(m => m.ls.some(l => l.type !== "lab" && l.type !== "field"))) out.push(["les", "book", "Self-study"]);
   if (mods.some(m => m.ls.some(l => l.type === "lab"))) out.push(["lab", "lab", "Lab"]);
-  if (t.type === "disp" || t.type === "ride") out.push(["ride", "ride", "Ride"]);
-  if (t.type === "chk") out.push(["chk", "shield", "Checkpoint"]);
+  if (t.type === "disp" || t.type === "ride") out.push(["ride", "ride", isFieldVisit(w, d) ? "Field visit" : t.type === "ride" ? "Dispatch" : "Onboarding"]);
+  if (t.type === "chk" || cpOn(w, d)) out.push(["chk", "shield", "Checkpoint"]);
   return out;
 }
 const planIdx = d => PLAN.findIndex(p => same(p, d));
@@ -347,53 +349,53 @@ function vSchedule() {
   for (let i = 0; i < 42; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     if (i >= 35 && d.getMonth() !== m) break;
-    const k = iso(d), hol = HOLIDAYS[k], pi = planIdx(d), we = d.getDay() === 0 || d.getDay() === 6, cls = ["cell"];
+    const k = iso(d), hol = CONFIG.showHolidays ? HOLIDAYS[k] : "", off = !CONFIG.showHolidays && HOLIDAYS[k], pi = planIdx(d), we = d.getDay() === 0 || d.getDay() === 6, cls = ["cell"];
     if (d.getMonth() !== m) cls.push("out"); if (we) cls.push("we"); if (hol) cls.push("hol"); if (same(d, TODAY)) cls.push("istoday");
     let inner = `<div class="cn">${d.getDate()}${same(d, TODAY) ? '<em>Today</em>' : ""}</div>`;
-    if (hol) inner += `<div class="hl">${ic("sun", 12)}${hol}</div>`;
+    if (hol) inner += `<div class="hl">${ic("sun", 12)}${hol}</div>`; else if (off) { cls.push("we"); inner += `<div class="wdl">No training</div>`; }
     if (pi >= 0) { const w = Math.floor(pi / 5) + 1, dd = pi % 5 + 1, open = isOpen(w, dd), s = dStats(w, dd);
       cls.push(open ? "open" : "fut");
       inner += `<div class="wdl">W${w} · D${dd}${open ? "" : " " + ic("lock", 10)}</div><div class="evs">${(open ? events(w, dd) : events(w, dd).filter(e => e[0] === "chk")).map(([c, i2, t]) => `<span class="ev ${c}" title="${t}">${ic(i2)}<i>${t}</i></span>`).join("")}</div>${open && s.behind ? `<div class="bhm">${s.behind} behind</div>` : ""}`;
       cells += `<div class="${cls.join(" ")}" data-act="sday" data-w="${w}" data-d="${dd}">${inner}</div>`; }
     else cells += `<div class="${cls.join(" ")}">${inner}</div>`;
   }
-  const up = [[3, 1, "ride", "Field Mentor Dispatch begins"], [3, 4, "shield", "Safety Competency Check"], [6, 1, "tool", "Vehicle, tools & supplies"], [7, 4, "trophy", "Capstone"]];
+  const up = [[3, 1, "ride", "Field visits begin (5 days)"], [3, 4, "shield", "Safety Competency Check"], [6, 1, "tool", "Vehicle, tools & supplies"], [7, 4, "trophy", "Capstone"]];
   const hols = Object.keys(HOLIDAYS).map(k => row("sun", HOLIDAYS[k], `${fd(new Date(k + "T00:00"))} · no training`, "", "red")).join("");
-  return `<div class="hd"><div><div class="h1">Schedule</div><div class="sub">Your training days, labs, rides, checkpoints and holidays. Self-paced lessons are due by the end of their day.</div></div><div class="r">${go("#/plan", ic("plan") + "9-week plan", "gh")}${btn(ic("cal") + "Add to Outlook", "ics", "", "gh")}</div></div>
+  return `<div class="hd"><div><div class="h1">Schedule</div><div class="sub">Your training days, labs, field visits, dispatch days and checkpoints. Self-paced lessons are due by the end of their day.</div></div><div class="r">${go("#/plan", ic("plan") + "9-week plan", "gh")}${btn(ic("cal") + "Add to Outlook", "ics", "", "gh")}</div></div>
 <div class="g schedg"><div class="c"><div class="calh"><span class="ib s" data-act="cm" data-v="-1">${ic("chevl")}</span><div class="h2">${MONTHS[m]} ${y}</div><span class="ib s" data-act="cm" data-v="1">${ic("chev")}</span>${y !== 2026 || m !== 10 ? btn("Today", "cmnow", "", "xs gh") : ""}
-<div class="lg" style="margin-left:auto"><span><i class="lgb les"></i>Self-study</span><span><i class="lgb lab"></i>Lab</span><span><i class="lgb ride"></i>Ride</span><span><i class="lgb chk"></i>Checkpoint</span><span><i class="lgb hol"></i>Holiday</span></div></div>
+<div class="lg" style="margin-left:auto"><span><i class="lgb les"></i>Self-study</span><span><i class="lgb lab"></i>Lab</span><span><i class="lgb ride"></i>Field visit / dispatch</span><span><i class="lgb chk"></i>Checkpoint</span>${CONFIG.showHolidays ? '<span><i class="lgb hol"></i>Holiday</span>' : ""}</div></div>
 <div class="cal">${cells}</div></div>
 <div class="g" style="align-content:start"><div class="c">${ct("target", "This week's focus", `<span class="m small">Week ${CUR_W}</span>`)}<div class="h2" style="font-size:15px">${WEEKS[CUR_W - 1].title} · ${WEEK_INFO[CUR_W].theme}</div><p class="sub" style="margin-top:4px">${WEEK_INFO[CUR_W].focus} ${WEEK_INFO[CUR_W].desc}</p></div>
 <div class="c">${ct("next", "Next week", `<span class="m small">Week ${CUR_W + 1}</span>`)}<div class="h2" style="font-size:15px">${WEEKS[CUR_W].title}</div><p class="sub" style="margin-top:4px">${WEEK_INFO[CUR_W + 1].focus}</p></div>
 <div class="c">${ct("flag", "Key dates")}<div class="rows">${up.map(([w, d, i, t]) => row(i, t, `${WD(w, d)} · ${fd(wday(w, d))}`, "", "")).join("")}</div></div>
-<div class="c">${ct("sun", "Holidays")}<div class="rows">${hols}</div></div>
-<div class="c">${ct("ride", "Ride-alongs", btn(ic("plus") + "Request", "riderq", "", "xs gh"))}<p class="sub" style="margin-top:0">${RIDES.length} rides with your field mentor, starting ${fd(wday(3, 1))}.</p>${S.rideReqs.map(r => row("ride", "Ride-along request", r.label, pill("b", "Requested"))).join("")}</div></div></div>`;
+${CONFIG.showHolidays ? `<div class="c">${ct("sun", "Holidays")}<div class="rows">${hols}</div></div>` : ""}
+<div class="c">${ct("ride", "Field visits", btn(ic("plus") + "Request", "riderq", "", "xs gh"))}<p class="sub" style="margin-top:0">${FIELD_VISITS.length} field visits with your field mentor in Week 3, starting ${fd(wday(3, 1))}. Then ${DISPATCH_DAYS.length} dispatch days in Weeks 6, 8 and 9.</p>${S.rideReqs.map(r => row("ride", "Field visit request", r.label, pill("b", "Requested"))).join("")}</div></div></div>`;
 }
 /* ---- progress & cert ---- */
 function nextCp() {
-  if (S.exam.state !== "evaluated") return { id: "scc", t: "Safety Competency Check", when: `${WD(3, 4)} · ${fd(wday(3, 4))}`, s: "25 questions · pass mark 80% · your instructor marks it", to: S.exam.state === "submitted" ? ["View status", "#/exam"] : [S.exam.state === "progress" ? "Continue exam" : "Start exam (demo)", "#/exam"] };
-  if (S.l1.state !== "released") return { id: "l1w6", t: "Feedback + ride review", when: `${WD(6, 4)} · ${fd(wday(6, 4))}`, s: "You give quick feedback · your instructor scores your rides", to: S.l1.state === "submitted" ? ["View status", "#/l1"] : ["Open (demo)", "#/l1"] };
+  if (S.exam.state !== "evaluated") return { id: "scc", t: "Safety Competency Check", when: `${WD(3, 4)} · ${fd(wday(3, 4))}`, s: `25 questions · pass mark 80% · one attempt · ${S.relAuto ? "score shown instantly" : "your instructor releases the score"}`, to: S.exam.state === "submitted" ? ["View status", "#/exam"] : [S.exam.state === "progress" ? "Continue exam" : "Start exam (demo)", "#/exam"] };
+  if (S.l1.state !== "submitted") return { id: "l1w6", t: "L1 feedback", when: `${WD(6, 4)} · ${fd(wday(6, 4))}`, s: "4 quick questions · not graded", to: ["Open (demo)", "#/l1"] };
   return { id: "cap", t: "Capstone", when: `${WD(7, 4)} · ${fd(wday(7, 4))}`, s: "Written exam + practical", to: null };
 }
 function vProgress() {
   const b = behind(), late = Object.keys(S.late).filter(k => S.lessons[k] === "d").length, C = 2 * Math.PI * 50, nc = nextCp();
   const top = `<div class="c"><div class="ringwrap"><div class="ring" style="width:120px;height:120px"><svg width="120" height="120"><circle cx="60" cy="60" r="50" fill="none" stroke="#edf1f5" stroke-width="12"/><circle cx="60" cy="60" r="50" fill="none" stroke="#0568ae" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - overall() / 100)}" transform="rotate(-90 60 60)"/></svg><b>${overall()}%</b></div>
 <div style="flex:1"><div class="eyebrow">You're on ${WD(CUR_W, CUR_D)} of 9 weeks</div><div class="h2" style="font-size:21px;margin-top:4px">On track for graduation on Fri, Jan 8</div>
-<div class="stats"><div><span>Learning items done</span><b>${doneCount()} of ${TOTAL}</b></div><div><span>Checkpoints passed</span><b>${cpPassed()} of 5</b></div><div><span>${b.length ? "Behind right now" : "Done late"}</span><b style="color:${b.length ? "#b53232" : "var(--navy)"}">${b.length ? b.length : late} item${(b.length || late) === 1 ? "" : "s"}</b></div></div></div></div></div>`;
+<div class="stats"><div><span>Learning items done</span><b>${doneCount()} of ${TOTAL}</b></div><div><span>Checkpoints done</span><b>${cpPassed()} of 5</b></div><div><span>${b.length ? "Behind right now" : "Done late"}</span><b style="color:${b.length ? "#b53232" : "var(--navy)"}">${b.length ? b.length : late} item${(b.length || late) === 1 ? "" : "s"}</b></div></div></div></div></div>`;
   const next = `<div class="nextcp"><span class="ico">${ic("shield")}</span><div class="t"><div class="k">Next checkpoint · ${nc.when}</div><b>${nc.t}</b><span>${nc.s}</span></div>${nc.to ? go(nc.to[1], ic("play") + nc.to[0], "") : pill("x", "Opens " + fs(wday(7, 4)))}</div>`;
   const cps = CHECKPOINTS.map(c => { const [cc, cl] = cpStatus(c.id); const to = c.id === "scc" ? "#/exam" : c.id === "l1w6" ? "#/l1" : null;
-    return row(c.kind === "exam" ? "shield" : "ride", c.title, `${WD(c.week, c.day)} · ${fd(wday(c.week, c.day))} · ${c.kind === "exam" ? "exam you take · instructor marks" : "your feedback · instructor scores your rides"}`, pill(cc, cl) + (to ? ` <span class="ib s">${ic("chev")}</span>` : ""), "", to ? `data-act="go" data-to="${to}"` : ""); }).join("");
-  const cert = [["All lessons & labs", `${doneCount()} of ${TOTAL}`, "b", "In progress"], ["Safety Competency Check ≥ 80%", WD(3, 4), sccPassed() ? "g" : S.exam.state === "evaluated" ? "r" : "x", sccPassed() ? "Met" : S.exam.state === "evaluated" ? "Retake" : "Upcoming"], ["15 field mentor rides", "From Week 3", "x", "Upcoming"], ["3 ride reviews ≥ 3 / 5", "Weeks 6, 8, 9", l1Passed() ? "b" : "x", l1Passed() ? "1 of 3" : "Upcoming"], ["Capstone passed", WD(7, 4), "x", "Upcoming"], ["Mentor sign-off", "After Week 9", "x", "Upcoming"]];
+    return row(c.kind === "exam" ? "shield" : "msg", c.title, `${WD(c.week, c.day)} · ${fd(wday(c.week, c.day))} · ${c.kind === "exam" ? "exam you take once · instructor marks" : "your quick feedback · not graded"}`, pill(cc, cl) + (to ? ` <span class="ib s">${ic("chev")}</span>` : ""), "", to ? `data-act="go" data-to="${to}"` : ""); }).join("");
+  const cert = [["All lessons & labs", `${doneCount()} of ${TOTAL}`, "b", "In progress"], ["Safety Competency Check ≥ 80% · one attempt", WD(3, 4), sccPassed() ? "g" : S.exam.state === "evaluated" ? "r" : "x", sccPassed() ? "Met" : S.exam.state === "evaluated" ? "Not met" : "Upcoming"], [`${FIELD_VISITS.length} field visits attended`, "Week 3", fvDone() === FIELD_VISITS.length ? "g" : fvDone() ? "b" : "x", fvDone() ? `${fvDone()} of ${FIELD_VISITS.length}` : "Upcoming"], ["L1 feedback sent", "Weeks 6, 8, 9", l1Sent() ? "b" : "x", l1Sent() ? "1 of 3" : "Upcoming"], ["Capstone passed", WD(7, 4), "x", "Upcoming"]];
   const weeks = WEEKS.map(w => { const p = weekPct(w.n), open = w.n <= CUR_W; return `<div class="row ${open ? "clk" : ""}" ${open ? `data-act="week" data-w="${w.n}"` : ""}><div class="ico" style="width:30px;height:30px;font-weight:900;font-size:12px">${w.n < CUR_W ? ic("check", 14) : open ? w.n : ic("lock", 13)}</div><div class="rm"><b>Week ${w.n} · ${open ? w.title : "Locked"}</b><span>${open ? WEEK_INFO[w.n].theme + " · " + WEEK_INFO[w.n].focus : "Opens " + fs(wday(w.n, 1))}</span></div><div style="width:120px">${bar(p)}</div><span class="m small" style="width:38px;text-align:right">${p}%</span></div>`; }).join("");
   return `<div class="hd"><div><div class="h1">Progress &amp; Certification</div><div class="sub">Where you stand, your checkpoints, and what you need to certify.</div></div><div class="r">${go("#/overview", ic("file") + "My learning report", "gh")}</div></div>${top}${next}
-<div class="g g2"><div class="c">${ct("shield", "Checkpoints", `${cpPassed()} of 5 passed`)}<div class="rows">${cps}</div>
+<div class="g g2"><div class="c">${ct("shield", "Checkpoints", `${cpPassed()} of 5 done`)}<div class="rows">${cps}</div>
 <details class="more"><summary>${ic("chevd", 13)} What you need to certify</summary><div class="rows" style="margin-top:6px">${cert.map(([t, s, c, l]) => row("check", t, s, pill(c, l), "")).join("")}</div></details></div>
 <div class="c">${ct("cal", "By week", lnk("#/plan", "9-week plan " + ic("chev")))}<div class="rows">${weeks}</div></div></div>`;
 }
 /* ---- exam ---- */
 function vExam() {
   const E = S.exam, top = crumbs([["#/progress", "Progress & Cert."], [null, "Safety Competency Check"]]);
-  if (E.state === "idle") return `${top}<div class="c"><div class="eyebrow">${WD(3, 4)} checkpoint · unlocked for the demo</div><div class="h1" style="margin:6px 0 8px">Safety Competency Check</div><p class="sub" style="font-size:14.5px;max-width:640px">25 multiple-choice questions on what you learned in Weeks 1–2. You have 45 minutes and need 80% to pass. Tomás Nguyen marks it and releases your score.</p><div style="margin-top:18px">${btn(ic("play") + "Start exam", "estart")}</div></div>`;
+  if (E.state === "idle") return `${top}<div class="c"><div class="eyebrow">${WD(3, 4)} checkpoint · unlocked for the demo</div><div class="h1" style="margin:6px 0 8px">Safety Competency Check</div><p class="sub" style="font-size:14.5px;max-width:640px">25 multiple-choice questions on what you learned in Weeks 1–2. You have 45 minutes and need 80% to pass. ${S.relAuto ? "Your score is shown as soon as you submit." : "Tomás Nguyen marks it and releases your score."}</p><div class="notice a" style="margin-top:12px">${ic("warn")}<span><b>One attempt only.</b> Competency checks are taken once and set your baseline — there is no retake. Make sure you have 45 minutes free before you start.</span></div><div style="margin-top:18px">${btn(ic("play") + "Start exam", "estart")}</div></div>`;
   if (E.state === "progress") {
     const qq = EXAM[E.idx], n = Object.keys(E.ans).length;
     return `${top}<div class="hd"><div class="h2">Question ${E.idx + 1} of ${EXAM.length}</div><div class="r">${pill("b", `<span id="timer">${Math.floor(E.secs / 60)}:${String(E.secs % 60).padStart(2, "0")}</span>&nbsp;left`)}</div></div>${bar(pct(n, EXAM.length))}
@@ -405,36 +407,30 @@ function vExam() {
   const sc = examScore(), pass = sc.pct >= 80, C = 2 * Math.PI * 44;
   const miss = sc.missed.map(i => { const qq = EXAM[i], l = lesson(qq[4]); return row("warn", esc(qq[1]), `Correct answer: ${esc(qq[2][qq[3]])}`, l ? btn("Review lesson", "launch", `data-id="${l.id}"`, "xs gh") : "", "red"); }).join("");
   return `${top}<div class="c"><div class="ringwrap"><div class="ring" style="width:110px;height:110px"><svg width="110" height="110"><circle cx="55" cy="55" r="44" fill="none" stroke="#edf1f5" stroke-width="10"/><circle cx="55" cy="55" r="44" fill="none" stroke="${pass ? "#2ca01c" : "#d64545"}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - sc.pct / 100)}" transform="rotate(-90 55 55)"/></svg><b>${sc.pct}%</b></div>
-<div>${pill(pass ? "g" : "r", pass ? "Passed" : "Not passed")}<div class="h1" style="margin-top:8px">Safety Competency Check</div><p class="sub">${sc.ok} of ${EXAM.length} correct · pass mark 80% · marked by Tomás Nguyen</p>${pass ? "" : `<p class="sub">Your instructor will go through it with you. A second attempt opens the next day.</p><div style="margin-top:10px">${btn("Try again (demo)", "eretry", "", "xs gh")}</div>`}</div></div></div>
+<div>${pill(pass ? "g" : "r", pass ? "Passed" : "Not met")}<div class="h1" style="margin-top:8px">Safety Competency Check</div><p class="sub">${sc.ok} of ${EXAM.length} correct · pass mark 80% · ${S.relAuto ? "score shown instantly" : "released by Tomás Nguyen"} · one attempt</p>${pass ? "" : `<p class="sub">Competency checks are taken once, so there is no retake. Your instructor will go through the result with you and agree next steps.</p>`}</div></div></div>
 ${sc.missed.length ? `<div class="c">${ct("warn", "Questions to review", sc.missed.length + " missed")}<div class="rows">${miss}</div></div>` : ""}`;
 }
-/* ---- feedback + ride review ---- */
+/* ---- L1 feedback (trainee survey · not graded) ---- */
 function vL1() {
-  const L = S.l1.state, top = crumbs([["#/progress", "Progress & Cert."], [null, "Feedback + ride review · Week 6"]]);
-  const s2 = L === "idle" ? "cur" : "d", s3 = L === "submitted" ? "cur" : L === "released" ? "d" : "", s4 = L === "released" ? "d" : "";
-  const steps = `<div class="c"><div class="steps">${[["d", "Ride with your mentor", "Done", "g", "You + mentor"], [s2, "Your quick feedback", "4 questions · not graded", "b", "You"], [s3, "Ride score", "8 criteria", "y", "Instructor"], [s4, "Result", "Pass = 3 out of 5 or more", "y", "Instructor"]].map(([c, b, s, pc, who], i) => `<div class="stp ${c}"><span class="o">${c === "d" ? ic("check") : i + 1}</span><b>${b}</b><span>${s}</span>${pill(pc, who)}</div>`).join("")}</div></div>`;
-  const head = `${top}<div><div class="h1">Feedback + ride review</div><p class="sub" style="font-size:14.5px;max-width:720px">You tell us how training is going. Tomás Nguyen scores the rides you did with your mentor. <b>There's no exam here</b> — your result comes from the ride score.</p></div>${steps}`;
+  const L = S.l1.state, top = crumbs([["#/progress", "Progress & Cert."], [null, "L1 feedback · Week 6"]]);
+  const steps = `<div class="c"><div class="steps">${[["d", "Dispatch days with your mentor", "Attendance recorded", "g", "You + mentor"], [L === "idle" ? "cur" : "d", "Your quick feedback", "4 questions · not graded", "b", "You"], [L === "submitted" ? "d" : "", "Shared with your instructor", "Used to improve your training", "y", "Instructor"]].map(([c, b, s, pc, who], i) => `<div class="stp ${c}"><span class="o">${c === "d" ? ic("check") : i + 1}</span><b>${b}</b><span>${s}</span>${pill(pc, who)}</div>`).join("")}</div></div>`;
+  const head = `${top}<div><div class="h1">L1 feedback</div><p class="sub" style="font-size:14.5px;max-width:720px">Tell us how training is going. <b>There's no score here</b> — your answers go to Tomás Nguyen so he can adjust your support.</p></div>${steps}`;
   if (L === "idle") return `${head}<div class="c">${L1Q.map((x, i) => `<div style="margin-top:${i ? 22 : 0}px"><b style="color:var(--navy)">${i + 1}. ${x[1]}</b> <span class="m small">${x[2] ? "· required" : "· optional"}</span>${x[0] === "text" ? `<textarea class="ta" data-l1t="${i}" placeholder="Type here (optional)">${esc(S.l1.ans[i] || "")}</textarea>` : `<div class="scale">${[1, 2, 3, 4, 5].map(v => `<span class="${S.l1.ans[i] === v ? "sel" : ""}" data-act="l1a" data-i="${i}" data-v="${v}">${v}</span>`).join("")}</div><div class="m small" style="display:flex;justify-content:space-between;margin-top:4px"><span>Disagree</span><span>Agree</span></div>`}</div>`).join("")}<div style="margin-top:22px;text-align:right">${btn(ic("check") + "Send feedback", "l1send")}</div></div>`;
-  if (L === "submitted") return `${head}<div class="c" style="text-align:center;padding:32px"><div class="h2">Thanks — your feedback is in.</div><p class="sub">Tomás Nguyen is now scoring your rides. You'll be notified when your result is ready.</p><div class="note" style="margin-top:16px;text-align:left"><b>Demo:</b> scoring happens in the instructor's portal. ${btn("Simulate instructor scoring", "l1rel", "", "xs gh")}</div></div>`;
-  return `${head}<div class="c">${ct("ride", "Ride score: 4.1 out of 5", pill("g", "Passed"))}<div class="rows">${RIDE_CRITERIA.map(([c, v]) => `<div class="row"><div class="rm"><b style="font-weight:600">${c}</b></div><span>${[0, 1, 2, 3, 4].map(j => `<span class="crit ${j < v ? "on" : ""}"></span>`).join("")}</span><b style="width:36px;text-align:right;color:var(--navy)">${v}/5</b></div>`).join("")}</div>
-<div class="bub"><b>Tomás Nguyen</b>Solid on safety and talking to the customer. Practise the ONT activation steps and keep a tighter pace on your second job.</div></div>`;
+  return `${head}<div class="c" style="text-align:center;padding:32px"><div class="h2">Thanks — your feedback is in.</div><p class="sub">Tomás Nguyen can see it now. Your next L1 feedback is on ${WD(8, 4)}.</p></div>`;
 }
 /* ---- learning overview (report) ---- */
 function vOverview() {
   const b = behind(), late = Object.keys(S.late).filter(k => S.lessons[k] === "d").length;
   const weeks = WEEKS.map(w => { const p = weekPct(w.n); return row(w.n < CUR_W ? "check" : w.n === CUR_W ? "cal" : "lock", `Week ${w.n} · ${w.n <= CUR_W ? w.title : "Locked"}`, w.n <= CUR_W ? `${fs(wday(w.n, 1))} – ${fs(wday(w.n, 5))} · ${WEEK_INFO[w.n].theme}` : `${fs(wday(w.n, 1))} – ${fs(wday(w.n, 5))}`, `<div style="width:110px">${bar(p)}</div><span class="m small" style="width:38px;text-align:right">${p}%</span>`); }).join("");
-  const cps = CHECKPOINTS.map(c => { const [cc, cl] = cpStatus(c.id); return row(c.kind === "exam" ? "shield" : "ride", c.title, `${WD(c.week, c.day)} · ${fd(wday(c.week, c.day))}`, pill(cc, cl)); }).join("");
+  const cps = CHECKPOINTS.map(c => { const [cc, cl] = cpStatus(c.id); return row(c.kind === "exam" ? "shield" : "msg", c.title, `${WD(c.week, c.day)} · ${fd(wday(c.week, c.day))}`, pill(cc, cl)); }).join("");
   const hist = ALL().filter(l => l.status === "b" || (l.status === "d" && S.late[l.id])).map(l => row(l.status === "b" ? "warn" : "clock", esc(l.title), WD(l.week, l.day), pill(l.status === "b" ? "r" : "a", l.status === "b" ? "Behind" : "Done late"), l.status === "b" ? "red" : "")).join("") || row("check", "Nothing late or behind", "");
-  const rideRows = RIDES.map((r, i) => { const sc = rideScore(r); return `<tr><td class="m">${i + 1}</td><td><b>${WD(r.w, r.d)}</b><div class="m small">${fd(wday(r.w, r.d))}</div></td><td>${r.type}</td><td>${r.mentor}</td><td>${sc ? `<b>${sc} / 5</b>` : '<span class="m">—</span>'}</td><td>${sc ? pill("g", "Scored") : pill("x", "Upcoming")}</td></tr>`; }).join("");
-  const reviews = CHECKPOINTS.filter(c => c.kind === "ride").map(c => { const [cc, cl] = cpStatus(c.id); return row("ride", `Ride review · Week ${c.week}`, `${fd(wday(c.week, c.day))} · scored by Tomás Nguyen on 8 criteria`, pill(cc, cl)); }).join("");
-  const avg = rideAvg();
+  const fieldRows = FIELD.map((f, i) => `<tr><td class="m">${i + 1}</td><td><b>${WD(f.w, f.d)}</b><div class="m small">${fd(wday(f.w, f.d))}</div></td><td>${f.type}</td><td>${f.mentor}</td><td>${attended(f) ? pill("g", "Attended") : pill("x", "Upcoming")}</td></tr>`).join("");
   return `<div class="hd"><div><div class="h1">Learning Overview</div><div class="sub">Your complete record in one place — export it for your manager or HR.</div></div><div class="r no-print">${btn(ic("dl") + "Export CSV", "csv", "", "gh")}${btn(ic("file") + "Download PDF", "pdf")}</div></div>
 <div class="c"><div class="ringwrap"><div class="ico av" style="background:#0568ae;width:56px;height:56px;font-size:17px">DJ</div><div style="flex:1"><div class="h2">Dane Johnson</div><p class="sub">Reimagined New Hire Training · FF-DAL-2611 · Dallas · instructor Tomás Nguyen · mentor Rob Castillo · manager Priya Rao</p>
-<div class="stats four"><div><span>Overall</span><b>${overall()}%</b></div><div><span>Learning items</span><b>${doneCount()} of ${TOTAL}</b></div><div><span>Checkpoints</span><b>${cpPassed()} of 5</b></div><div><span>Ride-alongs</span><b>${ridesDone()} of ${RIDES.length}${avg ? ` · avg ${avg}` : ""}</b></div></div></div></div></div>
+<div class="stats four"><div><span>Overall</span><b>${overall()}%</b></div><div><span>Learning items</span><b>${doneCount()} of ${TOTAL}</b></div><div><span>Checkpoints</span><b>${cpPassed()} of 5</b></div><div><span>Field visits</span><b>${fvDone()} of ${FIELD_VISITS.length}</b></div></div></div></div></div>
 <div class="g g2"><div class="c">${ct("cal", "Week by week")}<div class="rows">${weeks}</div></div><div class="g" style="align-content:start"><div class="c">${ct("shield", "Checkpoints")}<div class="rows">${cps}</div></div><div class="c">${ct("warn", "Late & behind", `${b.length} behind · ${late} done late`)}<div class="rows">${hist}</div></div></div></div>
-<div class="c">${ct("ride", "Ride-alongs & scores", `${ridesDone()} of ${RIDES.length} logged${avg ? " · average " + avg + " / 5" : ""}`)}<p class="sub" style="margin:-4px 0 12px">Your mentor logs each ride; your instructor scores the ride reviews in Weeks 6, 8 and 9.</p>
-<div class="tw"><table><tr><th>#</th><th>Day</th><th>Type</th><th>Mentor</th><th>Score</th><th>Status</th></tr>${rideRows}</table></div>
-<div class="lbl" style="margin-top:16px">Ride reviews</div><div class="rows">${reviews}</div></div>`;
+<div class="c">${ct("ride", "Field days attended", `Field visits ${fvDone()} of ${FIELD_VISITS.length} · dispatch days ${dispDone()} of ${DISPATCH_DAYS.length}`)}<p class="sub" style="margin:-4px 0 12px">The days you spent in the field with your mentor — 5 field visits in Week 3, then dispatch days in Weeks 6, 8 and 9. Attendance is recorded for you.</p>
+<div class="tw"><table><tr><th>#</th><th>Day</th><th>Type</th><th>Mentor</th><th>Attendance</th></tr>${fieldRows}</table></div></div>`;
 }
 /* ---- coaching & feedback: inbox ---- */
 function vCoaching() {
@@ -444,10 +440,10 @@ function vCoaching() {
   const tag = n => n.k === "alert" ? pill(n.solved ? "g" : "r", n.solved ? "Resolved" : "Action needed") : n.k === "ask" ? pill("b", "Sent") : S.coach.ack[n.id] ? "" : pill("b", "New");
   const segs = [["all", "All", all.length], ["action", "Needs action", all.filter(n => n.k === "alert" && !n.solved).length], ["notes", "Notes", all.filter(n => n.k === "note").length], ["mine", "My requests", all.filter(n => n.k === "ask").length]].map(([k, t, n]) => `<span class="${f === k ? "on" : ""}" data-act="cf" data-v="${k}">${t} · ${n}</span>`).join("");
   const items = list.map(n => `<div class="ci ${sel && sel.id === n.id ? "on" : ""} ${!S.coach.ack[n.id] && n.k !== "ask" ? "unread" : ""}" data-act="csel" data-id="${n.id}"><span class="ico ${n.k === "alert" ? "red" : ""}" style="width:32px;height:32px">${ic(n.k === "alert" ? "warn" : n.k === "ask" ? "user" : "msg", 15)}</span><div class="t"><div class="ci-h"><b>${n.title}</b><small>${n.date}</small></div><span>${esc(n.text)}</span>${n.k === "alert" || n.k === "ask" ? `<div style="margin-top:6px">${tag(n)}</div>` : ""}</div></div>`).join("") || '<div class="empty">Nothing here.</div>';
-  const det = sel ? `<div class="cdet"><div class="cd-h"><div><div class="h2">${sel.title}</div><div class="m small">${sel.who} · ${sel.date}${sel.tagline ? " · " + sel.tagline : ""}</div></div>${tag(sel)}</div>
+  const det = sel ? `<div class="cdet"><div class="cd-h"><div><div class="h2">${sel.title}</div><div class="m small">${sel.who} · ${sel.date}${sel.tagline ? " · " + sel.tagline : ""}</div>${sel.emailed ? `<div class="mailtag">${ic("msg", 12)}${sel.k === "ask" ? "Emailed to Tomás Nguyen" : "Also sent to your work email"}</div>` : ""}</div>${tag(sel)}</div>
 <div class="bub"><b>${sel.k === "ask" ? "You" : "Tomás Nguyen"}</b>${esc(sel.text)}</div>${(S.coach.replies[sel.id] || []).map(r => `<div class="bub me"><b>You</b>${esc(r)}</div>`).join("")}
-${sel.k !== "ask" ? `<div class="cact">${sel.cta || ""}${!S.coach.ack[sel.id] && !(sel.k === "alert" && sel.solved) ? btn(ic("check") + "Got it", "ack", `data-id="${sel.id}"`, "xs gh") : ""}${btn(ic("msg") + "Reply", "reply", `data-id="${sel.id}"`, "xs gh")}</div>` : '<p class="m small" style="margin-top:10px">Tomás Nguyen will reply here.</p>'}</div>` : "";
-  return `<div class="hd"><div><div class="h1">Coaching &amp; Feedback</div><div class="sub">Notes from your instructor, automatic alerts when a day closes with work unfinished, and your requests for help.</div></div><div class="r">${btn(ic("plus") + "Ask for help", "ask")}</div></div>
+${sel.k !== "ask" ? `<div class="cact">${sel.cta || ""}${!S.coach.ack[sel.id] && !(sel.k === "alert" && sel.solved) ? btn(ic("check") + "Got it", "ack", `data-id="${sel.id}"`, "xs gh") : ""}${btn(ic("msg") + "Reply", "reply", `data-id="${sel.id}"`, "xs gh")}</div>` : '<p class="m small" style="margin-top:10px">Tomás Nguyen got this by email and will reply here.</p>'}</div>` : "";
+  return `<div class="hd"><div><div class="h1">Coaching &amp; Feedback</div><div class="sub">Notes from your instructor, automatic alerts when a day closes with work unfinished, and your requests for help. Every coaching message is also emailed — to you, or to your instructor when you write.</div></div><div class="r">${btn(ic("plus") + "Ask for help", "ask")}</div></div>
 <div><div class="seg">${segs}</div></div><div class="inbox c"><div class="ilist">${items}</div>${det}</div>`;
 }
 /* ---- people ---- */
@@ -483,7 +479,7 @@ function render() {
 function pbar(r, idx) {
   const nxt = r === "flow" ? FLOW[0] : idx >= 0 ? FLOW[idx + 1] : null, open = FB.list().filter(f => !f.resolved).length;
   return `<div class="pbar"><span class="tag">PROTOTYPE</span><span>Today: <b>Tue, Nov 10 2026</b> · ${WD(CUR_W, CUR_D)}</span>${idx >= 0 ? `<span>· Step <b>${idx + 1} of ${FLOW.length}</b></span>` : ""}
-<span style="margin-left:auto"></span><span class="pb-btn fb ${FB.on ? "on" : ""}" data-act="fbmode">${ic("comment")}${FB.on ? "Feedback mode ON" : "Feedback mode"}</span><span class="pb-btn" data-act="fbpanel">${ic("list")}Comments${open ? " · " + open : ""}</span><span class="pb-btn" data-act="go" data-to="#/flow">${ic("map")}Flow map</span>${idx > 0 ? `<span class="pb-btn" data-act="go" data-to="${FLOW[idx - 1][0]}">${ic("chevl")}Back</span>` : ""}${nxt ? `<span class="pb-btn nx" data-act="go" data-to="${nxt[0]}">Next: ${nxt[1]}${ic("chev")}</span>` : ""}<span class="pb-btn" data-act="reset">${ic("refresh")}Reset</span></div>`;
+<span style="margin-left:auto"></span><span class="pb-btn fb ${FB.on ? "on" : ""}" data-act="fbmode">${ic("comment")}${FB.on ? "Feedback mode ON" : "Feedback mode"}</span><span class="pb-btn" data-act="fbpanel">${ic("list")}Comments${open ? " · " + open : ""}</span><span class="pb-btn" data-act="reltoggle" title="Demo of the instructor's result-release setting">${ic("shield")}Results: ${S.relAuto ? "shown instantly" : "instructor releases"}</span><span class="pb-btn" data-act="go" data-to="#/flow">${ic("map")}Flow map</span>${idx > 0 ? `<span class="pb-btn" data-act="go" data-to="${FLOW[idx - 1][0]}">${ic("chevl")}Back</span>` : ""}${nxt ? `<span class="pb-btn nx" data-act="go" data-to="${nxt[0]}">Next: ${nxt[1]}${ic("chev")}</span>` : ""}<span class="pb-btn" data-act="reset">${ic("refresh")}Reset</span></div>`;
 }
 /* ================= modals & toasts ================= */
 function modal(html) { closeModal(); const d = document.createElement("div"); d.className = "ovl"; d.id = "ovl"; d.innerHTML = `<div class="modal">${html}</div>`; d.addEventListener("click", e => { if (e.target === d) closeModal(); }); document.body.appendChild(d); }
@@ -497,9 +493,17 @@ function launch(id) {
   if (l.type === "lab" || l.type === "field") return A.lab({ id });
   if (l.status === "l") return toast(`This lesson opens on ${fd(wday(l.week, l.day))}`, "lock");
   const url = `${GFG}?lesson=${encodeURIComponent(l.title)}&course=${l.code}`;
-  modal(mhead("ext", "Open lesson", `${esc(l.title)} · ${TY[l.type]} · ${hm(l.min)}`) + `<div class="mb"><div class="redir"><div class="gfg">GfG</div><div style="flex:1"><b style="color:var(--navy)">geeksforgeeks.org</b><div class="m small">Stands in for the learning system · opens in a new tab</div></div></div><p>When you've finished the lesson and its short quiz, come back here and mark it done.</p></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><a class="btn" href="${url}" target="_blank" rel="noopener" data-act="opened" data-id="${id}">${ic("ext")}Open lesson</a></div>`);
+  modal(mhead("ext", "Open lesson", `${esc(l.title)} · ${TY[l.type]} · ${hm(l.min)}`) + `<div class="mb"><div class="redir"><div class="gfg">GfG</div><div style="flex:1"><b style="color:var(--navy)">geeksforgeeks.org</b><div class="m small">Stands in for the learning system · opens in a new tab</div></div></div><p>When you've finished the lesson and its short quiz, come back here and use <b>Mark done</b>. You'll be asked to confirm under the Code of Business Conduct.</p></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><a class="btn" href="${url}" target="_blank" rel="noopener" data-act="opened" data-id="${id}">${ic("ext")}Open lesson</a></div>`);
 }
-let timer = null;
+let timer = null, vtimer = null;
+/* Today's Training · confirm-completion validations: opened from the portal, minimum time, and two acknowledgements */
+function vCheck() {
+  const b = document.getElementById("cfmbtn"); if (!b) return clearInterval(vtimer);
+  const id = b.dataset.id, left = CONFIG.minConfirmSecs - Math.floor((Date.now() - (S.openedAt[id] || 0)) / 1000), boxes = [...document.querySelectorAll(".ackc")];
+  const t = document.getElementById("vtime"); if (t) { t.className = "vrow " + (left > 0 ? "" : "ok"); t.querySelector("span").textContent = left > 0 ? `Enough time in the lesson — you can confirm in ${left}s` : "Enough time spent in the lesson"; }
+  b.classList.toggle("dis", left > 0 || boxes.some(x => !x.checked));
+}
+function vTick() { clearInterval(vtimer); vCheck(); vtimer = setInterval(vCheck, 1000); }
 function startTimer() { clearInterval(timer); timer = setInterval(() => { if (S.exam.state !== "progress") return clearInterval(timer); S.exam.secs = Math.max(0, S.exam.secs - 1); const t = document.getElementById("timer"); if (t) t.textContent = `${Math.floor(S.exam.secs / 60)}:${String(S.exam.secs % 60).padStart(2, "0")}`; if (!S.exam.secs) A.econf(); }, 1000); }
 /* ================= CLIENT FEEDBACK LAYER =================
    Feedback mode: click any element → leave a comment pinned to it.
@@ -654,9 +658,25 @@ const A = {
   golesson: d => { const l = lesson(d.id); q = ""; const k = `${l.week}-${l.day}-${l.block}`; S.open[k] = true; S.showAll[k] = true; S._scrollTo = "row-" + l.id; nav(`#/day/${l.week}-${l.day}`); },
   cseg: d => { S.courseSeg = d.v; render(); },
   launch: d => launch(d.id),
-  opened: d => { if (S.lessons[d.id] === "n") S.lessons[d.id] = "p"; setTimeout(() => { render(); const l = lesson(d.id); modal(mhead("okc", "Did you finish this lesson?", esc(l.title)) + `<div class="mb"><p>Mark it done once you've completed the lesson and its short quiz.</p></div><div class="mf"><span class="btn gh" data-act="close">Not yet</span><span class="btn" data-act="done" data-id="${d.id}">${ic("check")}Yes, I finished</span></div>`); }, 250); },
-  done: d => { const was = S.lessons[d.id]; S.lessons[d.id] = "d"; if (was === "b") S.late[d.id] = true; closeModal(); render(); toast(was === "b" ? "Done — recorded as done late. You're caught up." : "Nice work — lesson done."); },
-  lab: d => { const l = lesson(d.id); modal(mhead(l.type === "field" ? "ride" : "lab", l.title, `${WD(l.week, l.day)} · ${fd(wday(l.week, l.day))}`) + `<div class="mb"><div class="rows">${row("users", l.type === "field" ? "With your field mentor" : "With your instructor, Tomás Nguyen", l.type === "field" ? "Your mentor logs the ride" : "Your instructor marks attendance")}${l.room ? row("tool", "Dallas Training Center · " + l.room, "Bring your PPE") : ""}</div><div class="note">Labs and field days aren't completed in the portal — your instructor or mentor records them.</div></div><div class="mf"><span class="btn" data-act="close">Got it</span></div>`); },
+  opened: d => { if (S.lessons[d.id] === "n") S.lessons[d.id] = "p"; S.openedAt[d.id] = Date.now(); setTimeout(() => { closeModal(); render(); toast("Lesson opened in a new tab. Come back and use “Mark done” when you've finished.", "ext"); }, 250); },
+  markdone: d => {
+    const l = lesson(d.id); if (!l || l.status === "d") return;
+    if (!S.openedAt[d.id]) return modal(mhead("warn", "Open the lesson first", esc(l.title), "red") + `<div class="mb"><p>You can only confirm a lesson you've opened from the portal.</p></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><span class="btn" data-act="launch" data-id="${d.id}">${ic("ext")}Open lesson</span></div>`);
+    modal(mhead("okc", "Confirm you finished this lesson", `${esc(l.title)} · ${TY[l.type]} · ${hm(l.min)}`) + `<div class="mb"><div class="vchk" id="vchk">
+<div class="vrow ok">${ic("check", 14)}<span>Opened from the portal</span></div>
+<div class="vrow" id="vtime">${ic("clock", 14)}<span></span></div></div>
+<label class="ackbox"><input type="checkbox" class="ackc"><span>I completed the whole lesson, including its knowledge check, in the learning system.</span></label>
+<label class="ackbox"><input type="checkbox" class="ackc"><span>I understand that confirming work I haven't done is a violation of the <b>AT&amp;T Code of Business Conduct</b>, and that my confirmation is recorded with the date and time.</span></label></div>
+<div class="mf"><span class="btn gh" data-act="close">Not yet</span><span class="btn dis" id="cfmbtn" data-act="done" data-id="${d.id}">${ic("check")}Confirm completion</span></div>`);
+    vTick(d.id);
+  },
+  done: d => {
+    const boxes = [...document.querySelectorAll(".ackc")], left = CONFIG.minConfirmSecs - Math.floor((Date.now() - (S.openedAt[d.id] || 0)) / 1000);
+    if (!S.openedAt[d.id] || left > 0 || !boxes.length || boxes.some(b => !b.checked)) return toast("Tick both statements first.", "warn");
+    const was = S.lessons[d.id]; S.lessons[d.id] = "d"; S.attest[d.id] = new Date().toISOString(); if (was === "b") S.late[d.id] = true; closeModal(); render(); toast(was === "b" ? "Done — recorded as done late. You're caught up." : "Nice work — lesson done and your confirmation is recorded.");
+  },
+  reltoggle: () => { S.relAuto = !S.relAuto; render(); toast(S.relAuto ? "Demo setting: results shown instantly" : "Demo setting: instructor releases results", "shield"); },
+  lab: d => { const l = lesson(d.id); modal(mhead(l.type === "field" ? "ride" : "lab", l.title, `${WD(l.week, l.day)} · ${fd(wday(l.week, l.day))}`) + `<div class="mb"><div class="rows">${row("users", l.type === "field" ? "With your field mentor" : "With your instructor, Tomás Nguyen", l.type === "field" ? "Your attendance on the field visit is recorded for you" : "Your instructor marks attendance")}${l.room ? row("tool", "Dallas Training Center · " + l.room, "Bring your PPE") : ""}</div><div class="note">Labs and field days aren't completed in the portal — your instructor or mentor records them.</div></div><div class="mf"><span class="btn" data-act="close">Got it</span></div>`); },
   sday: d => { const w = +d.w, dd = +d.d;
     if (!isOpen(w, dd)) return modal(mhead("lock", `${WD(w, dd)} · ${fd(wday(w, dd))}`, "Locked") + `<div class="mb"><p>This day opens on ${opensOn(w, dd)}. You'll see what it covers then.</p></div><div class="mf"><span class="btn" data-act="close">OK</span></div>`);
     const [t, desc, take] = DAY_INFO[w][dd - 1], n = dStats(w, dd).total;
@@ -664,9 +684,9 @@ const A = {
   ics: () => { const W = CUR_W, p = n => String(n).padStart(2, "0"), dt = x => `${x.getFullYear()}${p(x.getMonth() + 1)}${p(x.getDate())}`;
     const body = [1, 2, 3, 4, 5].map(d => `BEGIN:VEVENT\r\nUID:fa-${W}-${d}-${Date.now()}\r\nDTSTAMP:${dt(new Date())}T000000\r\nDTSTART;VALUE=DATE:${dt(wday(W, d))}\r\nSUMMARY:Fiber Academy · ${WD(W, d)} · ${DAY_INFO[W][d - 1][0]}\r\nEND:VEVENT`).join("\r\n");
     dl(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fiber Academy//Trainee//EN\r\n${body}\r\nEND:VCALENDAR`, `fiber-academy-week-${W}.ics`, "text/calendar"); toast(`Week ${W} saved — open the file to add it to Outlook.`, "cal"); },
-  riderq: () => modal(mhead("ride", "Request a ride-along", "Operations assigns a field mentor") + `<div class="mb"><div class="fld"><label>Day</label><select id="rqdate">${[3, 6, 8, 9].flatMap(w => [1, 2, 3, 5].map(d => `<option>${WD(w, d)} · ${fd(wday(w, d))}</option>`)).join("")}</select></div><div class="fld"><label>Note</label><textarea id="rqnote" rows="3" placeholder="e.g. extra practice on ONT activation"></textarea></div></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><span class="btn" data-act="riderqsend">Send request</span></div>`),
-  riderqsend: () => { S.rideReqs.push({ label: document.getElementById("rqdate").value }); closeModal(); render(); toast("Ride-along request sent to Operations", "ride"); },
-  csv: () => { const rows = [["Fiber Academy · learning report"], ["Trainee", "Dane Johnson"], ["Cohort", "FF-DAL-2611 · Dallas"], ["As of", "Tue, Nov 10 2026"], ["Overall %", overall()], ["Learning items done", doneCount() + " of " + TOTAL], ["Checkpoints passed", cpPassed() + " of 5"], [], ["Week", "Focus", "Progress %"], ...WEEKS.map(w => [w.n, w.n <= CUR_W ? w.title : "Locked", weekPct(w.n)]), [], ["Ride-along", "Date", "Type", "Mentor", "Score"], ...RIDES.map(r => [WD(r.w, r.d), fd(wday(r.w, r.d)), r.type, r.mentor, rideScore(r) || "Upcoming"]), [], ["Checkpoint", "When", "Status"], ...CHECKPOINTS.map(c => [c.title, WD(c.week, c.day), cpStatus(c.id)[1]]), [], ["Lesson", "Week", "Day", "Module", "Status"], ...ALL().filter(l => req(l) && l.week <= CUR_W).map(l => [l.title, l.week, l.day, MODULE_NAMES(l.week, l.day, l.block), { d: S.late[l.id] ? "Done late" : "Done", b: "Behind", p: "In progress", n: "To do", l: "Opens later" }[l.status]])];
+  riderq: () => modal(mhead("ride", "Request a field visit", "Ask for an extra day in the field with a mentor") + `<div class="mb"><div class="fld"><label>Day</label><select id="rqdate">${[...FIELD_VISITS, ...DISPATCH_DAYS].map(([w, d]) => `<option>${WD(w, d)} · ${fd(wday(w, d))}</option>`).join("")}</select></div><div class="fld"><label>Note</label><textarea id="rqnote" rows="3" placeholder="e.g. extra practice on ONT activation"></textarea></div></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><span class="btn" data-act="riderqsend">Send request</span></div>`),
+  riderqsend: () => { S.rideReqs.push({ label: document.getElementById("rqdate").value }); closeModal(); render(); toast("Field visit request sent", "ride"); },
+  csv: () => { const rows = [["Fiber Academy · learning report"], ["Trainee", "Dane Johnson"], ["Cohort", "FF-DAL-2611 · Dallas"], ["As of", "Tue, Nov 10 2026"], ["Overall %", overall()], ["Learning items done", doneCount() + " of " + TOTAL], ["Checkpoints done", cpPassed() + " of 5"], ["Field visits attended", fvDone() + " of " + FIELD_VISITS.length], [], ["Week", "Focus", "Progress %"], ...WEEKS.map(w => [w.n, w.n <= CUR_W ? w.title : "Locked", weekPct(w.n)]), [], ["Field day", "Date", "Type", "Mentor", "Attendance"], ...FIELD.map(f => [WD(f.w, f.d), fd(wday(f.w, f.d)), f.type, f.mentor, attended(f) ? "Attended" : "Upcoming"]), [], ["Checkpoint", "When", "Status"], ...CHECKPOINTS.map(c => [c.title, WD(c.week, c.day), cpStatus(c.id)[1]]), [], ["Lesson", "Week", "Day", "Module", "Status"], ...ALL().filter(l => req(l) && l.week <= CUR_W).map(l => [l.title, l.week, l.day, MODULE_NAMES(l.week, l.day, l.block), { d: S.late[l.id] ? "Done late" : "Done", b: "Behind", p: "In progress", n: "To do", l: "Opens later" }[l.status]])];
     dl(rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n"), "fiber-academy-report.csv", "text/csv"); toast("Report downloaded.", "dl"); },
   pdf: () => { toast("Choose “Save as PDF” in the print window.", "dl"); setTimeout(() => window.print(), 300); },
   estart: () => { S.exam = { state: "progress", ans: {}, idx: 0, secs: 2700, attempt: S.exam.attempt || 1 }; startTimer(); render(); },
@@ -674,18 +694,16 @@ const A = {
   qn: () => { S.exam.idx = Math.min(EXAM.length - 1, S.exam.idx + 1); render(); },
   qp: () => { S.exam.idx = Math.max(0, S.exam.idx - 1); render(); },
   qg: d => { S.exam.idx = +d.i; render(); },
-  esub: () => { const n = Object.keys(S.exam.ans).length; modal(mhead("check", "Submit your exam?", "Safety Competency Check") + `<div class="mb"><p>You answered <b>${n} of ${EXAM.length}</b> questions.${n < EXAM.length ? " Unanswered questions count as wrong." : ""} You can't change answers after you submit.</p></div><div class="mf"><span class="btn gh" data-act="close">Keep going</span><span class="btn" data-act="econf">Submit</span></div>`); },
-  econf: () => { clearInterval(timer); S.exam.state = "submitted"; closeModal(); notify("Exam submitted", "Tomás Nguyen is marking it", "#/exam"); render(); },
+  esub: () => { const n = Object.keys(S.exam.ans).length; modal(mhead("check", "Submit your exam?", "Safety Competency Check") + `<div class="mb"><p>You answered <b>${n} of ${EXAM.length}</b> questions.${n < EXAM.length ? " Unanswered questions count as wrong." : ""} You can't change answers after you submit, and there is no second attempt.</p></div><div class="mf"><span class="btn gh" data-act="close">Keep going</span><span class="btn" data-act="econf">Submit</span></div>`); },
+  econf: () => { clearInterval(timer); closeModal(); if (S.relAuto) { S.exam.state = "evaluated"; notify("Your score is ready", examScore().pct + "%", "#/exam"); } else { S.exam.state = "submitted"; notify("Exam submitted", "Tomás Nguyen will release your score", "#/exam"); } render(); },
   eeval: () => { S.exam.state = "evaluated"; notify("Your exam score is ready", examScore().pct + "%", "#/exam"); render(); },
-  eretry: () => { S.exam = { state: "idle", ans: {}, idx: 0, secs: 2700, attempt: 2 }; render(); },
   l1a: d => { S.l1.ans[d.i] = +d.v; render(); },
-  l1send: () => { if (!S.l1.ans[0]) return toast("Please answer question 1 — it's the only required one.", "warn"); S.l1.state = "submitted"; notify("Feedback sent", "Tomás Nguyen will score your rides", "#/l1"); render(); },
-  l1rel: () => { S.l1.state = "released"; notify("Your ride review is ready", "4.1 out of 5 · passed", "#/l1"); render(); },
+  l1send: () => { if (!S.l1.ans[0]) return toast("Please answer question 1 — it's the only required one.", "warn"); S.l1.state = "submitted"; notify("Feedback sent", "Shared with Tomás Nguyen", "#/l1"); render(); },
   ack: d => { S.coach.ack[d.id] = true; render(); },
   reply: d => modal(mhead("msg", "Reply to Tomás Nguyen", "Added to this conversation") + `<div class="mb"><div class="fld"><textarea id="rtxt" rows="4" placeholder="Write your reply"></textarea></div></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><span class="btn" data-act="rsend" data-id="${d.id}">Send</span></div>`),
-  rsend: d => { const t = document.getElementById("rtxt").value.trim(); if (!t) return toast("Write something first.", "warn"); (S.coach.replies[d.id] = S.coach.replies[d.id] || []).push(t); S.coach.ack[d.id] = true; closeModal(); render(); toast("Reply sent.", "msg"); },
-  ask: () => modal(mhead("user", "Ask your instructor for help", "Tomás Nguyen gets this as a coaching request") + `<div class="mb"><div class="fld"><label>Topic</label><select id="atp"><option>A lesson I'm stuck on</option><option>Catching up</option><option>Labs or rides</option><option>Something else</option></select></div><div class="fld"><label>Details</label><textarea id="atxt" rows="4"></textarea></div></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><span class="btn" data-act="asend">Send</span></div>`),
-  asend: () => { const t = document.getElementById("atxt").value.trim(); if (!t) return toast("Write something first.", "warn"); S.coach.asks.push(document.getElementById("atp").value + " — " + t); closeModal(); render(); toast("Sent to Tomás Nguyen.", "msg"); },
+  rsend: d => { const t = document.getElementById("rtxt").value.trim(); if (!t) return toast("Write something first.", "warn"); (S.coach.replies[d.id] = S.coach.replies[d.id] || []).push(t); S.coach.ack[d.id] = true; closeModal(); render(); toast("Reply sent — Tomás Nguyen gets an email too.", "msg"); },
+  ask: () => modal(mhead("user", "Ask your instructor for help", "Tomás Nguyen gets this as a coaching request and an email") + `<div class="mb"><div class="fld"><label>Topic</label><select id="atp"><option>A lesson I'm stuck on</option><option>Catching up</option><option>Labs or field visits</option><option>Something else</option></select></div><div class="fld"><label>Details</label><textarea id="atxt" rows="4"></textarea></div></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><span class="btn" data-act="asend">Send</span></div>`),
+  asend: () => { const t = document.getElementById("atxt").value.trim(); if (!t) return toast("Write something first.", "warn"); S.coach.asks.push(document.getElementById("atp").value + " — " + t); closeModal(); render(); toast("Sent to Tomás Nguyen — he gets an email too.", "msg"); },
   message: d => { const p = TEAM.find(x => x.id === d.p); modal(mhead("msg", "Message " + p.name, p.role) + `<div class="mb"><div class="fld"><textarea id="mtxt" rows="4" placeholder="Write a message"></textarea></div></div><div class="mf"><span class="btn gh" data-act="close">Cancel</span><span class="btn" data-act="msend" data-n="${p.name}">Send</span></div>`); },
   msend: d => { if (!document.getElementById("mtxt").value.trim()) return toast("Write something first.", "warn"); closeModal(); toast("Message sent to " + d.n + ".", "msg"); },
   peer: d => toast("Opening a Teams chat with " + d.n + " (demo).", "msg"),
@@ -708,6 +726,7 @@ document.addEventListener("click", e => {
   if (A[t.dataset.act]) A[t.dataset.act](t.dataset);
 }, true);
 const keepFocus = (id, fn) => e => { if (e.target.id !== id) return; fn(e.target.value); const p = e.target.selectionStart; render(); const i = document.getElementById(id); if (i) { i.focus(); i.setSelectionRange(p, p); } };
+document.addEventListener("change", e => { if (e.target.classList && e.target.classList.contains("ackc")) vCheck(); });
 document.addEventListener("input", e => {
   keepFocus("gq", v => q = v)(e); keepFocus("psearch", v => { S.pplQ = v; S.pplPage = 1; })(e);
   if (e.target.dataset && e.target.dataset.l1t !== undefined) { S.l1.ans[e.target.dataset.l1t] = e.target.value; save(); }
